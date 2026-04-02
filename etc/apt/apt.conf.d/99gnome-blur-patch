@@ -1,0 +1,3 @@
+DPkg::Post-Invoke {
+    "test -x /home/paolo/scripts/check-and-repatch-gnome.sh && su -c '/home/paolo/scripts/check-and-repatch-gnome.sh' paolo || true";
+};
