@@ -31,7 +31,7 @@ MAIN_PATCH="GnomeShell_BlurEffect__rounded_corners_mask.patch"
 echo -e "${BOLD}"
 echo "╔══════════════════════════════════════════════════════╗"
 echo "║   blur-my-rounded-window-corners — Installer         ║"
-echo "║   Ubuntu 25.10 / GNOME Shell 49                      ║"
+echo "║   Ubuntu / GNOME Shell 49-50                         ║"
 echo "╚══════════════════════════════════════════════════════╝"
 echo -e "${RESET}"
 

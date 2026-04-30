@@ -64,7 +64,19 @@ Entrambi devono restituire un path valido. Dopo install: **logout/login** (typel
 
 ---
 
-## Installazione da zero
+## Installazione rapida (raccomandata)
+
+Dopo aver installato `gnome-rounded-blur` (sezione sopra):
+
+```bash
+bash install.sh
+```
+
+Lo script verifica prerequisiti, copia patch/hook, estrae le estensioni, lancia la build di `gnome-shell` patchato. Al termine: **logout/login**.
+
+---
+
+## Installazione manuale
 
 ### 1. Copia i file nelle posizioni corrette
 
