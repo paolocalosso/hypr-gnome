@@ -1,0 +1,5 @@
+extensions/*.tar.gz.bak
+extensions/blur-my-shell@aunetx/
+extensions/rounded-window-corners@fxgn/
+**/.claude/
+**/gschemas.compiled
