@@ -5797,28 +5797,38 @@ popover.entry-completion > contents {
   padding: 0;
 }
 
-#NautilusPathBar {
-  background-color: rgba(251, 241, 199, 0.04);
+#NautilusPathBar,
+.nautilus-pathbar {
+  background-color: transparent;
   border-radius: 9999px;
   margin: 6px 0;
 }
 
-#NautilusPathButton {
+#NautilusPathButton,
+.nautilus-path-button {
   margin: 0 3px;
   border-radius: 9999px;
 }
 
-#NautilusPathButton.current-dir {
+#NautilusPathButton.current-dir,
+.nautilus-path-button.current-dir {
   color: #e3e2be;
 }
 
-#NautilusPathButton.current-dir:hover, #NautilusPathButton.current-dir:active {
+#NautilusPathButton.current-dir:hover, #NautilusPathButton.current-dir:active,
+.nautilus-path-button.current-dir:hover, .nautilus-path-button.current-dir:active {
   background: none;
   box-shadow: none;
 }
 
-#NautilusPathButton:first-child {
+#NautilusPathButton:first-child,
+.nautilus-path-button:first-child {
   margin-left: 0;
+}
+
+#NautilusPathBar menubutton > button,
+.nautilus-pathbar menubutton > button {
+  border-radius: 9999px;
 }
 
 #NautilusViewCell clamp box {
@@ -7402,17 +7412,7 @@ viewswitcher {
 }
 
 viewswitcher.wide button.toggle {
-  border-radius: 3px;
-}
-
-viewswitcher.wide button.toggle:first-child {
-  border-top-left-radius: 18px;
-  border-bottom-left-radius: 18px;
-}
-
-viewswitcher.wide button.toggle:last-child {
-  border-top-right-radius: 18px;
-  border-bottom-right-radius: 18px;
+  border-radius: 9999px;
 }
 
 viewswitcher.narrow button.toggle {
