@@ -109,6 +109,25 @@ tar -xzf "$REPO_DIR/extensions/rounded-window-corners@fxgn.tar.gz" \
     -C "$RWC_DIR" --strip-components=1
 ok "rounded-window-corners installata in $RWC_DIR"
 
+# Fix GNOME 50: Meta.is_wayland_compositor non più funzione. Idempotente.
+RWC_FIX_PATCH="$REPO_DIR/patches/RoundedWindowCorners_gnome50_meta_is_wayland.patch"
+if [ -f "$RWC_FIX_PATCH" ] && ! grep -q "typeof Meta.is_wayland_compositor" "$RWC_DIR/manager/utils.js" 2>/dev/null; then
+    if ( cd "$RWC_DIR" && patch -p1 --forward < "$RWC_FIX_PATCH" ) >/dev/null 2>&1; then
+        ok "Patch RWC GNOME 50 (is_wayland) applicata"
+    else
+        warn "Patch RWC GNOME 50 fallita (forse già applicata)"
+    fi
+fi
+
+BMS_FIX_PATCH="$REPO_DIR/patches/BlurMyShell_gnome50_meta_is_wayland.patch"
+if [ -f "$BMS_FIX_PATCH" ] && ! grep -q "typeof Meta.is_wayland_compositor" "$BMS_DIR/components/applications.js" 2>/dev/null; then
+    if ( cd "$BMS_DIR" && patch -p1 --forward < "$BMS_FIX_PATCH" ) >/dev/null 2>&1; then
+        ok "Patch BMS GNOME 50 (is_wayland) applicata"
+    else
+        warn "Patch BMS GNOME 50 fallita (forse già applicata)"
+    fi
+fi
+
 info "Compilazione schemi BMS..."
 glib-compile-schemas "$BMS_DIR/schemas/" 2>/dev/null && ok "Schemi compilati" || warn "Compilazione schemi fallita (non bloccante)"
 

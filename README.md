@@ -33,6 +33,12 @@ BMS v72 usa `gi://Blur` per passare `corner_radius` al blur shader. Senza la lib
 
 ### Build + install
 
+Pacchetti dev richiesti:
+
+```bash
+sudo apt install libglib2.0-dev pkg-config libmutter-18-dev
+```
+
 ```bash
 git clone https://github.com/kancko/gnome-rounded-blur.git
 cd gnome-rounded-blur
