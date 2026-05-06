@@ -1545,8 +1545,8 @@ stackswitcher > button.needs-attention > image:dir(rtl) {
 }
 
 .linked:not(.vertical) > button:dir(ltr):not(:first-child), .linked:not(.vertical) > button:dir(rtl):not(:last-child) {
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
   margin-left: 1px;
 }
 
@@ -1567,8 +1567,8 @@ stackswitcher > button.needs-attention > image:dir(rtl) {
 }
 
 .linked:not(.vertical) > menubutton:dir(ltr):not(:first-child) > button, .linked:not(.vertical) > menubutton:dir(rtl):not(:last-child) > button {
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
   margin-left: 1px;
 }
 
@@ -1589,8 +1589,8 @@ stackswitcher > button.needs-attention > image:dir(rtl) {
 }
 
 .linked:not(.vertical) > dropdown:dir(ltr):not(:first-child) > button, .linked:not(.vertical) > dropdown:dir(rtl):not(:last-child) > button {
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
   margin-left: 1px;
 }
 
@@ -1611,8 +1611,8 @@ stackswitcher > button.needs-attention > image:dir(rtl) {
 }
 
 .linked:not(.vertical) > colorbutton:dir(ltr):not(:first-child) > button, .linked:not(.vertical) > colorbutton:dir(rtl):not(:last-child) > button {
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
   margin-left: 1px;
 }
 
@@ -1633,8 +1633,8 @@ stackswitcher > button.needs-attention > image:dir(rtl) {
 }
 
 .linked:not(.vertical) > fontbutton:dir(ltr):not(:first-child) > button, .linked:not(.vertical) > fontbutton:dir(rtl):not(:last-child) > button {
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
   margin-left: 1px;
 }
 
@@ -1655,8 +1655,8 @@ stackswitcher > button.needs-attention > image:dir(rtl) {
 }
 
 .linked:not(.vertical) > tabbutton:dir(ltr):not(:first-child) > button, .linked:not(.vertical) > tabbutton:dir(rtl):not(:last-child) > button {
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
   margin-left: 1px;
 }
 
@@ -1677,8 +1677,8 @@ stackswitcher > button.needs-attention > image:dir(rtl) {
 }
 
 .linked:not(.vertical) > entry:dir(ltr):not(:first-child), .linked:not(.vertical) > entry:dir(rtl):not(:last-child) {
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
   margin-left: 1px;
 }
 
@@ -1699,8 +1699,8 @@ stackswitcher > button.needs-attention > image:dir(rtl) {
 }
 
 .linked:not(.vertical) > combobox:dir(ltr):not(:first-child) > box > button.combo, .linked:not(.vertical) > combobox:dir(rtl):not(:last-child) > box > button.combo {
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
   margin-left: 1px;
 }
 
@@ -1721,8 +1721,8 @@ stackswitcher > button.needs-attention > image:dir(rtl) {
 }
 
 .linked:not(.vertical) > appchooserbutton:dir(ltr):not(:first-child) > combobox > box > button.combo, .linked:not(.vertical) > appchooserbutton:dir(rtl):not(:last-child) > combobox > box > button.combo {
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
   margin-left: 1px;
 }
 
@@ -8763,3 +8763,23 @@ read if you used those and something break with a version upgrade you're on your
 @define-color popover_fg_color #e3e2be;
 @define-color shade_color rgba(251, 241, 199, 0.12);
 @define-color scrollbar_outline_color rgba(251, 241, 199, 0.12);
+
+/* === Custom user overrides === */
+/* Pulsante "..." finale del path bar di Nautilus.
+   Struttura DOM: box.nautilus-pathbar.linked > scrolledwindow > menubutton.flat.popup > button.toggle
+   Senza override gli angoli sinistri vengono "appiattiti" dalle regole .linked.
+   Selettore ad alta specificità per battere .linked:not(.vertical) > menubutton:not(:first-child) > button (0,4,2). */
+box.nautilus-pathbar.linked > scrolledwindow > menubutton.popup > button,
+box.nautilus-pathbar       > scrolledwindow > menubutton.popup > button {
+  border-radius: 9999px;
+}
+
+/* Fallback duro: longhand esplicite con !important per battere
+   le longhand non-important della regola .linked > menubutton:not(:first-child) > button.
+   Lo shorthand `border-radius: ... !important` non sempre cascada bene
+   sulle longhand nel motore CSS di libadwaita/GTK. */
+.nautilus-pathbar menubutton > button {
+  border-top-left-radius: 9999px !important;
+  border-bottom-left-radius: 9999px !important;
+  background: #242523;
+}
