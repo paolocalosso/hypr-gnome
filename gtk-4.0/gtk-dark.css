@@ -240,7 +240,7 @@ popover.magnifier > contents, .osd {
 }
 
 .osd-box {
-  background-color: #1b1d1c !important;
+  background-color: #1b1d1c; /*!important;*/
   border-radius: 12px;
   padding: 6px;
 }
@@ -8764,17 +8764,3 @@ read if you used those and something break with a version upgrade you're on your
 @define-color popover_fg_color #e3e2be;
 @define-color shade_color rgba(251, 241, 199, 0.12);
 @define-color scrollbar_outline_color rgba(251, 241, 199, 0.12);
-
-/* === Custom user overrides === */
-/* Pulsante "..." finale del path bar di Nautilus.
-   Struttura: box.nautilus-pathbar.linked > scrolledwindow > menubutton.flat.popup > button.toggle */
-box.nautilus-pathbar.linked > scrolledwindow > menubutton.popup > button,
-box.nautilus-pathbar       > scrolledwindow > menubutton.popup > button {
-  border-radius: 9999px;
-}
-
-.nautilus-pathbar menubutton > button {
-  border-top-left-radius: 9999px !important;
-  border-bottom-left-radius: 9999px !important;
-  background: #242523;
-}
