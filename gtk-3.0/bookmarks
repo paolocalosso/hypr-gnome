@@ -1,0 +1,16 @@
+file:///home/paolo/study_projects study_projects
+file:///home/paolo/Desktop Desktop
+file:///home/paolo/Documents Documents
+file:///home/paolo/Music Music
+file:///home/paolo/Pictures Pictures
+file:///home/paolo/Videos Videos
+file:///home/paolo/Downloads Downloads
+sftp://pfsense/home/oprsrv pfsense
+sftp://pve_opr/root pve_opr
+sftp://oprsrvpve/home/oprsrvpve oprsrvpve
+sftp://debian-pi4/root debian-pi4
+sftp://debian-pi4/home/opr debian-pi4-share
+sftp://debian-pi4/home/opr/chroot debian-pi4-ftp
+file:///usr/share/themes themes
+sftp://ik_opr_debian/home/debian ik_opr_debian
+sftp://ik_root_debian/ ik_root_debian
