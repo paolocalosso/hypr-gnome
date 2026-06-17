@@ -14,30 +14,67 @@ const SecondaryPanel = GObject.registerClass(
                 style_class: 'panel', 
             });
 
-            this.add_style_class_name('solid');
             this._monitorIndex = monitorIndex;
             this._ext = panelMoverInstance;
-            
-            let monitor = Main.layoutManager.monitors[monitorIndex];
-            
-            this.set_size(monitor.width, Main.panel.height);
-            this.set_position(monitor.x, monitor.y);
+
+            // No fixed height: let the theme CSS (#panel / #panel.openbar)
+            // determine it, exactly like the real panel.
 
             this.layout_manager = new Clutter.BinLayout();
 
-            this._leftBox = new St.BoxLayout({ 
-                x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.FILL 
+            // Use the same box names as the real panel (#panelLeft etc.) so that
+            // theming extensions (e.g. OpenBar) style them via their CSS selectors.
+            this._leftBox = new St.BoxLayout({
+                name: 'panelLeft',
+                x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.FILL
             });
-            this._centerBox = new St.BoxLayout({ 
-                x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.FILL 
+            this._centerBox = new St.BoxLayout({
+                name: 'panelCenter',
+                x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.FILL
             });
-            this._rightBox = new St.BoxLayout({ 
-                x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.FILL 
+            this._rightBox = new St.BoxLayout({
+                name: 'panelRight',
+                x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.FILL
             });
 
             this.add_child(this._leftBox);
             this.add_child(this._centerBox);
             this.add_child(this._rightBox);
+
+            // Mirror style classes and pseudo classes from the primary panel
+            // so styling extensions like OpenBar ('.openbar', '.candybar',
+            // ':windowmax', ...) apply here too.
+            this._mainPanelSignals = [
+                Main.panel.connect('notify::style-class', () => this._syncStyleFromMainPanel()),
+                Main.panel.connect('notify::pseudo-class', () => this._syncStyleFromMainPanel()),
+            ];
+            this._syncStyleFromMainPanel();
+        }
+
+        _syncStyleFromMainPanel() {
+            let mainClasses = (Main.panel.get_style_class_name() || '').split(/\s+/).filter(c => c);
+            if (!mainClasses.includes('panel'))
+                mainClasses.push('panel');
+            // Keep the opaque fallback look only when no theming extension is active
+            if (!mainClasses.includes('openbar') && !mainClasses.includes('solid'))
+                mainClasses.push('solid');
+            this.set_style_class_name(mainClasses.join(' '));
+            this.set_style_pseudo_class(Main.panel.get_style_pseudo_class());
+
+            // Mirror the panelBox classes onto our container box as well
+            if (this._box) {
+                this._box.set_style_class_name(
+                    Main.layoutManager.panelBox.get_style_class_name() || '');
+            }
+        }
+
+        destroy() {
+            if (this._mainPanelSignals) {
+                for (let id of this._mainPanelSignals)
+                    Main.panel.disconnect(id);
+                this._mainPanelSignals = null;
+            }
+            super.destroy();
         }
     }
 );
@@ -63,6 +100,10 @@ export default class PanelMover {
         
         this._settingsChangedId = this._settings.connect('changed', this._onSettingsChanged.bind(this));
 
+        this._lilypadPatched = false;
+        this._lilypadProto = null;
+        this._lilypadPatched = this._patchLilypadCompat();
+
         this._startMovementEngine();
     }
 
@@ -78,11 +119,84 @@ export default class PanelMover {
             this._settings.disconnect(this._settingsChangedId);
             this._settingsChangedId = 0;
         }
-        
+
+        this._unpatchLilypadCompat();
+
         this._stopMovementEngine();
         this._returnExtensionsToPrimary();
         this._removePlaceholders(Main.panel);
         this._destroyPanels();
+    }
+
+    // ---------------------------------------------------------------------
+    // Lilypad compatibility shim.
+    //
+    // Lilypad (lilypad@shendrew.github.io) reads/writes Main.panel._rightBox
+    // directly to enumerate and group the tray indicators. When the active
+    // monitor is a secondary one, OmniPanel has moved those indicators into
+    // the secondary panel's right box, so Main.panel._rightBox is empty and
+    // Lilypad's toggle finds nothing (works only on the primary monitor).
+    //
+    // We wrap Lilypad's ContainerService.getOrder()/arrange() so that, for
+    // the duration of those synchronous calls only, Main.panel._rightBox
+    // transparently points at the box that currently hosts Lilypad's own
+    // indicator (i.e. the active monitor's right box). Lilypad itself is left
+    // untouched, so it survives reinstalls/updates.
+    // ---------------------------------------------------------------------
+    _getActiveRightBox() {
+        const ind = Main.panel.statusArea?.['lilypad@shendrew.github.io'];
+        const box = ind?.container?.get_parent();
+        return box || Main.panel._rightBox;
+    }
+
+    _patchLilypadCompat() {
+        const ext = Main.extensionManager?.lookup?.('lilypad@shendrew.github.io');
+        const cs = ext?.stateObj?._containerService;
+        if (!cs) return false;
+
+        const proto = Object.getPrototypeOf(cs);
+        if (!proto || proto._omniLilypadPatched) {
+            this._lilypadProto = proto || null;
+            return !!proto;
+        }
+
+        const self = this;
+        const wrap = (name) => {
+            const orig = proto[name];
+            if (typeof orig !== 'function') return;
+            proto['_omniOrig_' + name] = orig;
+            proto[name] = function (...args) {
+                const activeBox = self._getActiveRightBox();
+                const saved = Main.panel._rightBox;
+                const needRestore = activeBox && activeBox !== saved;
+                if (needRestore) Main.panel._rightBox = activeBox;
+                try {
+                    return orig.apply(this, args);
+                } finally {
+                    if (needRestore) Main.panel._rightBox = saved;
+                }
+            };
+        };
+
+        wrap('getOrder');
+        wrap('arrange');
+        proto._omniLilypadPatched = true;
+        this._lilypadProto = proto;
+        return true;
+    }
+
+    _unpatchLilypadCompat() {
+        const proto = this._lilypadProto;
+        if (!proto || !proto._omniLilypadPatched) return;
+        for (const name of ['getOrder', 'arrange']) {
+            const key = '_omniOrig_' + name;
+            if (proto[key]) {
+                proto[name] = proto[key];
+                delete proto[key];
+            }
+        }
+        delete proto._omniLilypadPatched;
+        this._lilypadProto = null;
     }
 
     _onSettingsChanged(settings, key) {
@@ -127,8 +241,20 @@ export default class PanelMover {
 
             let panel = new SecondaryPanel(i, this);
             this._injectPlaceholders(panel, false);
-            
-            Main.layoutManager.addChrome(panel, { affectsStruts: true, trackFullscreen: true });
+
+            // Wrap the panel in a container box (like the real #panelBox) so
+            // that CSS margins on #panel (e.g. OpenBar floating bar) are
+            // absorbed by the box instead of shifting the panel sideways.
+            let box = new St.BoxLayout({ name: 'panelBox', vertical: true });
+            box.add_child(panel);
+            panel._box = box;
+            panel._syncStyleFromMainPanel();
+
+            Main.layoutManager.addChrome(box, { affectsStruts: true, trackFullscreen: true });
+            let monitor = Main.layoutManager.monitors[i];
+            box.set_position(monitor.x, monitor.y);
+            box.set_size(monitor.width, -1);
+
             this._panels.push(panel);
         }
         
@@ -139,8 +265,14 @@ export default class PanelMover {
     _destroyPanels() {
         for (let panel of this._panels) {
             this._removePlaceholders(panel);
-            Main.layoutManager.removeChrome(panel);
-            panel.destroy();
+            let box = panel._box;
+            if (box) {
+                Main.layoutManager.removeChrome(box);
+                box.destroy(); // destroys the panel inside as well
+            } else {
+                Main.layoutManager.removeChrome(panel);
+                panel.destroy();
+            }
         }
         this._panels = [];
     }
@@ -176,6 +308,10 @@ export default class PanelMover {
 
     _runMovementLogic() {
         if (Main.sessionMode.isLocked) return;
+
+        // Lilypad may be enabled after OmniPanel; keep trying until patched.
+        if (!this._lilypadPatched)
+            this._lilypadPatched = this._patchLilypadCompat();
 
         let monitorIndex = global.display.get_current_monitor();
         
@@ -286,8 +422,42 @@ export default class PanelMover {
         }
 
         this._lastTargetPanel = targetPanel;
+
+        // After relocating the indicators, re-assert Lilypad's collapsed/expanded
+        // state on the now-active monitor so it stays consistent across switches.
+        if (this._enabled)
+            this._syncLilypadState();
     }
-    
+
+    // Force Lilypad's grouped icons + indicator glyph to match the single
+    // 'show-icons' setting (the source of truth) on the currently active panel.
+    _syncLilypadState() {
+        const ext = Main.extensionManager?.lookup?.('lilypad@shendrew.github.io');
+        const lily = ext?.stateObj;
+        const cs = lily?._containerService;
+        if (!cs) return;
+
+        let show;
+        try {
+            show = cs._settings.get_boolean('show-icons');
+        } catch (e) {
+            return;
+        }
+
+        try {
+            const actors = cs.getGroupedActors();
+            for (const actor of actors) {
+                if (!actor || !actor.container) continue;
+                if (show) actor.container.show();
+                else actor.container.hide();
+            }
+        } catch (e) {}
+
+        try {
+            lily._setIcon?.(show);
+        } catch (e) {}
+    }
+
     _returnExtensionsToPrimary() {
         let primaryIndex = Main.layoutManager?.primaryIndex;
         if (primaryIndex !== undefined && primaryIndex >= 0) {
