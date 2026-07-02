@@ -75,6 +75,10 @@ ELEMENT_RADIUS="9999px"
 # Make the user selector (username) background fully transparent, overriding
 # ELEMENT_BG_OPACITY just for that element. 1 = transparent, 0 = use opacity.
 USER_ITEM_TRANSPARENT=0
+# Username hover border: dark veil background always, transparent border at
+# rest that fades to the accent color on hover (no layout shift, animated via
+# border-color). 1 = on, 0 = off.
+USER_ITEM_HOVER_BORDER=1
 # Hide the "Not listed?" button on the greeter (St has no 'visibility', so it
 # is collapsed via opacity + zero size). 1 = hidden, 0 = shown.
 HIDE_NOT_LISTED=1
@@ -447,6 +451,9 @@ patch_shell_theme() {
   border: 0 !important;"
         local RADIUS=""
         [[ -n "$ELEMENT_RADIUS" ]] && RADIUS="  border-radius: ${ELEMENT_RADIUS} !important;"
+        # Accent color used by effects/underline: resolved color or GNOME's.
+        local ACC="-st-accent-color"
+        [[ -n "${ACCENT_RESOLVED:-}" ]] && ACC="${ACCENT_RESOLVED}"
         cat >> "$CSS" <<EOF
 
 /* ── gdm-custom: flatten login elements ─────────────────────────────── */
@@ -509,9 +516,6 @@ EOF
 EOF
         fi
         if [[ "$ELEMENT_EFFECTS" == "1" ]]; then
-            # Accent color: dominant-from-background if resolved, else GNOME's.
-            local ACC="-st-accent-color"
-            [[ -n "${ACCENT_RESOLVED:-}" ]] && ACC="${ACCENT_RESOLVED}"
             cat >> "$CSS" <<EOF
 /* smooth transition on the interactive login elements */
 .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item,
@@ -536,6 +540,32 @@ StEntry:hover {
 .login-dialog-prompt-entry:focus,
 StEntry:focus {
   box-shadow: inset 0 0 0 2px st-transparentize(${ACC}, 0.30) !important;
+}
+EOF
+        fi
+        if [[ "$USER_ITEM_HOVER_BORDER" == "1" ]]; then
+            local URAD="${ELEMENT_RADIUS:-9999px}"
+            cat >> "$CSS" <<EOF
+/* username: dark veil always, transparent 2px border at rest (reserved so no
+   layout shift), border-color fades to accent on hover (St animates color) */
+.login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item,
+.login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:focus,
+.login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:selected,
+.login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:active {
+  background-color: ${RGBA} !important;
+  border-radius: ${URAD} !important;
+  border-width: 2px !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  transition-duration: 250ms !important;
+}
+.login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:hover {
+  background-color: ${RGBA} !important;
+  border-radius: ${URAD} !important;
+  border-width: 2px !important;
+  border-color: ${ACC} !important;
+  box-shadow: none !important;
+  transition-duration: 250ms !important;
 }
 EOF
         fi
