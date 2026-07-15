@@ -20,7 +20,7 @@ USER_HOME="$HOME"
 PATCH_DIR="$USER_HOME/patches"
 SCRIPTS_DIR="$USER_HOME/scripts"
 EXTENSIONS_DIR="$USER_HOME/.local/share/gnome-shell/extensions"
-VERSION_FILE="$USER_HOME/.gnome-patched-version"
+VERSION_FILE="/var/lib/gnome-blur-patch/version"
 LOG_FILE="$USER_HOME/gnome-patch-build.log"
 APT_HOOK="/etc/apt/apt.conf.d/99gnome-blur-patch"
 BMS_DIR="$EXTENSIONS_DIR/blur-my-shell@aunetx"
@@ -133,18 +133,11 @@ glib-compile-schemas "$BMS_DIR/schemas/" 2>/dev/null && ok "Schemi compilati" ||
 
 # ── 5. Build gnome-shell patchato ─────────────────────────────────────────────
 section "5/5 — Build gnome-shell patchato"
-info "Installazione dipendenze di build..."
-sudo apt build-dep gnome-shell -y >> "$LOG_FILE" 2>&1
-ok "Dipendenze installate"
-
 info "Avvio build (15-30 minuti)..."
 info "Segui il progresso in un altro terminale con: tail -f $LOG_FILE"
 echo ""
 
-# Svuota version file per forzare la rebuild
-echo "" > "$VERSION_FILE"
-
-if bash "$SCRIPTS_DIR/check-and-repatch-gnome.sh" 2>&1 | tee -a "$LOG_FILE"; then
+if sudo bash "$SCRIPTS_DIR/check-and-repatch-gnome.sh" --rebuild --force; then
     echo ""
     ok "Build completata!"
 else
@@ -156,7 +149,7 @@ fi
 echo -e "\n${BOLD}━━━ Installazione completata ━━━${RESET}\n"
 INSTALLED_VER=$(dpkg -l gnome-shell | awk '/^ii/{print $3}')
 echo -e "  gnome-shell installato : ${GREEN}$INSTALLED_VER${RESET}"
-echo -e "  Patch registrata       : ${GREEN}$(cat $VERSION_FILE)${RESET}"
+echo -e "  Patch registrata       : ${GREEN}$(cat $VERSION_FILE 2>/dev/null)${RESET}"
 echo -e "  Hook apt               : ${GREEN}$APT_HOOK${RESET}"
 echo -e "  Log build              : $LOG_FILE"
 echo ""

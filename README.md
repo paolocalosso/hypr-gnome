@@ -115,12 +115,7 @@ glib-compile-schemas ~/.local/share/gnome-shell/extensions/rounded-window-corner
 ### 3. Prima build manuale di gnome-shell
 
 ```bash
-# Installa dipendenze di build
-sudo apt build-dep gnome-shell -y
-
-# Forza la rebuild (svuota il version file)
-echo "" > ~/.gnome-patched-version
-bash ~/scripts/check-and-repatch-gnome.sh 2>&1 | tee ~/gnome-patch-build.log
+sudo ~/scripts/check-and-repatch-gnome.sh --rebuild --force
 ```
 
 La build richiede **15–30 minuti**. Segui il progresso con:
@@ -148,22 +143,30 @@ gdbus call --session \
 ## Manutenzione ordinaria
 
 ### Aggiornamento automatico
-Nessuna azione richiesta. Quando Ubuntu aggiorna `gnome-shell`, l'hook apt
-rileva la nuova versione e lancia la rebuild in background.
-Arriverà una notifica desktop a inizio e fine processo.
+Nessuna azione richiesta. L'hook apt esegue solo un check veloce a ogni
+invocazione di dpkg (istantaneo, nessuna rebuild inline). Se rileva un
+gnome-shell nuovo non patchato, schedula la rebuild come unità systemd
+transient (`gnome-blur-repatch`) che parte a fine transazione apt, quando i
+lock sono liberi. Arriverà una notifica desktop a inizio e fine processo.
 Al termine: **logout/login**.
+
+Se la build fallisce, la versione viene marcata in
+`/var/lib/gnome-blur-patch/failed` e **non viene ritentata a ogni apt**:
+correggi il problema e rilancia manualmente con `--force`.
 
 ### Aggiornamento manuale forzato
 ```bash
-echo "" > ~/.gnome-patched-version
-bash ~/scripts/check-and-repatch-gnome.sh 2>&1 | tee ~/gnome-patch-build.log
+sudo ~/scripts/check-and-repatch-gnome.sh --rebuild --force
 ```
 
 ### Verifica stato attuale
 ```bash
-cat ~/.gnome-patched-version
+cat /var/lib/gnome-blur-patch/version
 dpkg -l gnome-shell | awk '/^ii/{print $3}'
 apt-cache policy gnome-shell | head -3
+# Rebuild in corso / log dell'unità:
+systemctl status gnome-blur-repatch.service 2>/dev/null
+tail -f ~/gnome-patch-build.log
 ```
 
 ---
@@ -176,12 +179,31 @@ apt-cache policy gnome-shell | head -3
   perché richiedono una sessione D-Bus non disponibile in fase di build.
 - BMS e RWC nel repo sono già pre-patchate per GNOME 50. Se viene rilasciata
   una nuova versione upstream compatibile, aggiorna i tar.gz nel repo.
-- Il file `~/.gnome-patched-version` traccia l'ultima versione patchata installata.
-  Se viene eliminato, la rebuild riparte automaticamente al prossimo apt upgrade.
+  La rebuild di gnome-shell **non tocca più le estensioni**: sono indipendenti
+  dalla versione del pacchetto.
+- Il file `/var/lib/gnome-blur-patch/version` traccia l'ultima versione patchata
+  installata. Se viene eliminato, la rebuild riparte al prossimo apt upgrade.
+- La rebuild gira come unità systemd transient staccata da apt: evita i
+  conflitti sui lock apt/dpkg (una rebuild dentro l'hook `DPkg::Post-Invoke`
+  fallirebbe sempre, perché apt tiene `lock-frontend` durante gli hook).
+- Il version file viene scritto **solo dopo** aver verificato che la versione
+  patchata risulti effettivamente installata; in caso di errore viene scritto
+  `/var/lib/gnome-blur-patch/failed`, che blocca i retry automatici.
 
 ---
 
 ## Troubleshooting
+
+### Rebuild che riparte a ogni `apt` (versioni vecchie dello script)
+Le versioni precedenti dello script eseguivano la rebuild *dentro* l'hook apt:
+`apt build-dep` e `dpkg -i` fallivano per i lock tenuti da apt, ma il version
+file veniva scritto comunque → loop di rebuild a ogni invocazione di dpkg.
+Fix: reinstalla hook e script aggiornati, poi lancia una rebuild forzata:
+```bash
+cp scripts/check-and-repatch-gnome.sh ~/scripts/ && chmod +x ~/scripts/check-and-repatch-gnome.sh
+sudo cp etc/apt/apt.conf.d/99gnome-blur-patch /etc/apt/apt.conf.d/
+sudo ~/scripts/check-and-repatch-gnome.sh --rebuild --force
+```
 
 ### Angoli neri squadrati sulle finestre blurrate
 `gi://Blur` non carica. Verifica:
@@ -201,6 +223,10 @@ potrebbe non applicarsi pulita su una versione nuova di gnome-shell — va rifat
 
 | File | Contenuto | Come ripristinare |
 |---|---|---|
-| `~/.gnome-patched-version` | Versione patchata attiva | `echo "X.X+patched1" > ~/.gnome-patched-version` |
-| `~/gnome-patch-build.log` | Log ultima build | Si ricrea automaticamente |
+| `/var/lib/gnome-blur-patch/version` | Versione patchata attiva | Si risincronizza da solo al primo check |
+| `/var/lib/gnome-blur-patch/failed` | Versione la cui build è fallita (blocca i retry) | `sudo rm` dopo aver risolto, o rebuild con `--force` |
+| `~/gnome-patch-build.log` | Log delle build | Si ricrea automaticamente |
 | `~/gnome-shell-build/` | Sorgenti e build temporanei | Si ricrea automaticamente |
+
+> Il vecchio `~/.gnome-patched-version` viene migrato automaticamente in
+> `/var/lib/gnome-blur-patch/version` alla prima esecuzione.
