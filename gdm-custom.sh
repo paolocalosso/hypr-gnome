@@ -152,6 +152,14 @@ OPTIONS:
       --keep-accent-ring   keep the accent focus ring around entries/buttons
   -a, --accent HEX         border/effect color, e.g. "#7aa2f7"
       --pick-accent        choose the border color from a TUI palette
+      --accent-from-bg     derive the accent from the background's dominant color
+      --no-accent-from-bg  use GNOME's -st-accent-color instead
+      --radius VALUE       corner radius of login elements, e.g. "12px" or "9999px";
+                           "none" leaves the theme default (current: $ELEMENT_RADIUS)
+      --user-transparent   fully transparent background for the user selector
+      --no-user-hover-border  no animated accent border on the username at hover
+      --show-not-listed    keep the "Not listed?" button visible
+      --no-element-effects do not add hover/selected accent effects
   -y, --yes                assume "yes" for package install prompts
       --picker NAME        file manager for interactive selection: yazi|ranger|none
       --no-picker          type paths manually instead of opening a file manager
@@ -544,7 +552,14 @@ StEntry:focus {
 EOF
         fi
         if [[ "$USER_ITEM_HOVER_BORDER" == "1" ]]; then
-            local URAD="${ELEMENT_RADIUS:-9999px}"
+            # An empty ELEMENT_RADIUS means "leave the theme default", so emit
+            # no border-radius at all rather than falling back to the pill.
+            local URAD=""
+            [[ -n "$ELEMENT_RADIUS" ]] && URAD="  border-radius: ${ELEMENT_RADIUS} !important;"
+            # This block is emitted last and wins the cascade, so it must honor
+            # USER_ITEM_TRANSPARENT for the rest state instead of overriding it.
+            local UREST="$RGBA"
+            [[ "$USER_ITEM_TRANSPARENT" == "1" ]] && UREST="transparent"
             cat >> "$CSS" <<EOF
 /* username: dark veil always, transparent 2px border at rest (reserved so no
    layout shift), border-color fades to accent on hover (St animates color) */
@@ -552,8 +567,8 @@ EOF
 .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:focus,
 .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:selected,
 .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:active {
-  background-color: ${RGBA} !important;
-  border-radius: ${URAD} !important;
+  background-color: ${UREST} !important;
+${URAD}
   border-width: 2px !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -561,7 +576,7 @@ EOF
 }
 .login-dialog-user-list-view .login-dialog-user-list .login-dialog-user-list-item:hover {
   background-color: ${RGBA} !important;
-  border-radius: ${URAD} !important;
+${URAD}
   border-width: 2px !important;
   border-color: ${ACC} !important;
   box-shadow: none !important;
@@ -876,8 +891,16 @@ do_reset() {
 ACTION="apply"
 GOT_CONFIG=0   # whether any config-providing flag was passed
 
+# With `set -u` a flag missing its argument would crash with an opaque
+# "unbound variable"; report it properly instead.
+need_val() { [[ $# -ge 2 ]] || die "Option $1 requires a value (see --help)."; }
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        -b|--background|-f|--font|--font-src|-i|--icon-theme|-c|--cursor|\
+        --blur|--brightness|--size|--monitors|--opacity|-a|--accent|\
+        --radius|--picker)
+            need_val "$@" ;;&
         -b|--background)   BACKGROUND="$2"; GOT_CONFIG=1; shift 2 ;;
         -f|--font)         FONT_NAME="$2";  GOT_CONFIG=1; shift 2 ;;
         --font-src)        FONT_SRC="$2";   GOT_CONFIG=1; shift 2 ;;
@@ -893,6 +916,18 @@ while [[ $# -gt 0 ]]; do
         --keep-accent-ring) REMOVE_ACCENT_RING=0; GOT_CONFIG=1; shift ;;
         -a|--accent)       ACCENT_COLOR="#${2#\#}"; ACCENT_FROM_BACKGROUND=0; GOT_CONFIG=1; shift 2 ;;
         --pick-accent)     DO_PICK_ACCENT=1; GOT_CONFIG=1; shift ;;
+        --accent-from-bg)  ACCENT_COLOR=""; ACCENT_FROM_BACKGROUND=1; GOT_CONFIG=1; shift ;;
+        --no-accent-from-bg) ACCENT_COLOR=""; ACCENT_FROM_BACKGROUND=0; GOT_CONFIG=1; shift ;;
+        --radius)
+            case "${2:-}" in
+                none|default|"") ELEMENT_RADIUS="" ;;
+                *) ELEMENT_RADIUS="$2" ;;
+            esac
+            GOT_CONFIG=1; shift 2 ;;
+        --user-transparent)      USER_ITEM_TRANSPARENT=1;  GOT_CONFIG=1; shift ;;
+        --no-user-hover-border)  USER_ITEM_HOVER_BORDER=0; GOT_CONFIG=1; shift ;;
+        --show-not-listed)       HIDE_NOT_LISTED=0;        GOT_CONFIG=1; shift ;;
+        --no-element-effects)    ELEMENT_EFFECTS=0;        GOT_CONFIG=1; shift ;;
         -y|--yes)          ASSUME_YES=1; shift ;;
         --no-picker)       USE_PICKER=0; shift ;;
         --picker)

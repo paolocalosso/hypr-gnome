@@ -85,6 +85,15 @@ sudo systemctl restart gdm3   # or: sudo systemctl restart gdm
 | `--opacity F` | Flattened element background opacity, `0`–`1` (default `0.20`). |
 | `--no-shell-patch` | Do not flatten grey element backgrounds. |
 | `--keep-accent-ring` | Keep the accent focus ring around entries/buttons. |
+| `--radius VALUE` | Corner radius of the login elements, e.g. `12px` (default `9999px`); `none` leaves the theme default. |
+| `--user-transparent` | Fully transparent background for the user selector. |
+| `--no-user-hover-border` | No animated accent border on the username at hover. |
+| `--show-not-listed` | Keep the "Not listed?" button visible (hidden by default). |
+| `--no-element-effects` | Do not add the hover/selected accent effects. |
+| `-a, --accent HEX` | Border/effect color, e.g. `"#7aa2f7"`. |
+| `--pick-accent` | Choose the border color from a TUI palette. |
+| `--accent-from-bg` | Derive the accent from the background's dominant color (default). |
+| `--no-accent-from-bg` | Use GNOME's `-st-accent-color` instead. |
 | `-y, --yes` | Assume "yes" for package install prompts. |
 | `--picker NAME` | File manager for interactive selection: `yazi`, `ranger` or `none`. |
 | `--no-picker` | Type paths manually instead of opening a file manager. |
