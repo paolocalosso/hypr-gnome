@@ -4,6 +4,9 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GnomeDesktop from 'gi://GnomeDesktop';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { SecondaryPanelAutohide, findOpenPanelMenu,
+         setDebugEnabled as setAutohideDebug }
+    from './secondary_panel_autohide.js';
 
 const SecondaryPanel = GObject.registerClass(
     class SecondaryPanel extends St.Widget {
@@ -84,6 +87,9 @@ export default class PanelMover {
         this._settings = settings;
         this._enabled = false;
         this._panels = [];
+        // One autohide controller per secondary panel. Inert unless Hide Top
+        // Bar is installed and enabled; see secondary_panel_autohide.js.
+        this._autohiders = [];
         this._monitorsChangedId = 0;
         this._movementLoopId = 0;
         this._activeMonitor = -1;
@@ -94,6 +100,10 @@ export default class PanelMover {
     enable() {
         if (this._enabled) return;
         this._enabled = true;
+
+        try {
+            setAutohideDebug(this._settings.get_boolean('enable-debug-logs'));
+        } catch (e) { /* key may be missing on an older schema */ }
 
         this._createPanels();
         this._monitorsChangedId = Main.layoutManager.connect('monitors-changed', this._createPanels.bind(this));
@@ -201,7 +211,12 @@ export default class PanelMover {
 
     _onSettingsChanged(settings, key) {
         const movementKeys = ['movement-speed', 'highlight-active', 'active-panel-color', 'translucent-inactive', 'inactive-opacity', 'hide-inactive-panels', 'animation-style', 'show-clock'];
-        
+
+        if (key === 'enable-debug-logs') {
+            setAutohideDebug(this._settings.get_boolean('enable-debug-logs'));
+            return;
+        }
+
         if (key === 'movement-speed') {
             this._startMovementEngine();
         } else if (movementKeys.includes(key)) {
@@ -256,14 +271,30 @@ export default class PanelMover {
             box.set_size(monitor.width, -1);
 
             this._panels.push(panel);
+
+            // Hide Top Bar only manages Main.layoutManager.panelBox, i.e. the
+            // bar on the primary monitor, so without this the secondary bars
+            // never autohide. The controller re-registers the chrome with
+            // affectsStruts/trackFullscreen off while it is in charge, and
+            // puts it back exactly as set above when it stands down.
+            let autohider = new SecondaryPanelAutohide(box, panel, i);
+            panel._autohider = autohider;
+            this._autohiders.push(autohider);
+            autohider.enable();
         }
-        
+
         this._activeMonitor = -1;
         this._lastTargetPanel = null;
     }
 
     _destroyPanels() {
+        // Before the actors go: the controller restores the panel's transform
+        // and hands the chrome registration back to the layout manager.
+        for (let autohider of this._autohiders) autohider.destroy();
+        this._autohiders = [];
+
         for (let panel of this._panels) {
+            delete panel._autohider;
             this._removePlaceholders(panel);
             let box = panel._box;
             if (box) {
@@ -314,8 +345,17 @@ export default class PanelMover {
             this._lilypadPatched = this._patchLilypadCompat();
 
         let monitorIndex = global.display.get_current_monitor();
-        
+
         if (monitorIndex !== this._activeMonitor && monitorIndex >= 0) {
+            // Moving the boxes reparents the indicator actors, and reparenting
+            // the source actor of an open popup closes that popup. That is
+            // what makes ArcMenu shut itself the moment the pointer wanders
+            // onto another monitor -- including onto the menu itself, when the
+            // menu is wide enough to reach across the monitor edge. Leave
+            // _activeMonitor alone and retry on the next tick, so the move
+            // happens as soon as the menu is closed.
+            if (findOpenPanelMenu(this._panels)) return;
+
             this._activeMonitor = monitorIndex;
             this._moveBoxes(monitorIndex);
         }
