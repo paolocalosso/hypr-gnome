@@ -22,6 +22,13 @@ REF="${OMNIPANEL_REF:-main}"
 # it comes from upstream and is part of what the extension ships.
 REPO_ONLY=(".git" "README.md" "install.sh" "pull-installed.sh")
 
+# Build artefacts, as paths relative to the extension root. These are excluded
+# from the "is the installed tree the one we produced?" check below: this
+# script regenerates them, upstream's own .gitignore keeps them out of git, and
+# glib-compile-schemas does not produce byte-identical output across glib
+# versions anyway, so comparing them would report a difference on every run.
+GENERATED=("schemas/gschemas.compiled")
+
 FORCE=0
 DRY_RUN=0
 ENABLE=1
@@ -82,6 +89,14 @@ is_repo_only() {
     local name="$1" excluded
     for excluded in "${REPO_ONLY[@]}"; do
         [[ "$name" == "$excluded" ]] && return 0
+    done
+    return 1
+}
+
+is_generated() {
+    local rel="$1" artefact
+    for artefact in "${GENERATED[@]}"; do
+        [[ "$rel" == "$artefact" ]] && return 0
     done
     return 1
 }
@@ -262,6 +277,7 @@ if [[ -d "$DEST" ]]; then
         if [[ "${rel%%/*}" == "$rel" ]] && is_repo_only "$rel"; then
             continue
         fi
+        is_generated "$rel" && continue
         if [[ ! -e "${SRC}/${rel}" ]]; then
             unexpected+=("only installed: ${rel}")
         elif ! cmp -s "$path" "${SRC}/${rel}"; then
