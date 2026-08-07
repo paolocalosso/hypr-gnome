@@ -67,21 +67,48 @@ enough. The move is now deferred while a top bar menu is open.
 
 ## Installing
 
+On a machine with a checkout:
+
     ./install.sh
 
-Copies everything except this repository's own files into
+On a machine without one, in a single command — `install.sh` notices that it
+is not running from a checkout, fetches the repository into a temporary
+directory and installs that:
+
+    gh api repos/paolocalosso/omnipanel-patched/contents/install.sh \
+        -H "Accept: application/vnd.github.raw" | bash
+
+This repository is **private**, so both halves of that command need GitHub
+credentials: `gh` to read the script, and — for the fetch step — `gh`, an ssh
+key on the account, or a git credential helper holding a token. The script
+tries git over https, git over ssh, `gh`, and finally an anonymous tarball
+download, in that order, and says which one worked. If you ever make the
+repository public, the usual form starts working with nothing but curl:
+
+    curl -fsSL https://raw.githubusercontent.com/paolocalosso/omnipanel-patched/main/install.sh | bash
+
+Either way the script copies everything except this repository's own files into
 `~/.local/share/gnome-shell/extensions/omnipanel@christian`, recompiles the
 GSettings schemas, enables the extension and prints how to restart the shell.
 
     --dry-run      show what would be copied and change nothing
     --force        install over an installed tree that does not match this one
     --no-enable    install the files but leave the extension alone
+    --ref REF      fetch a branch, tag or commit other than main
+    --repo O/N     fetch from a fork
+
+`--ref` and `--repo` only apply to the fetching form, and through a pipe there
+is no argv to put them on, so pass them in the environment instead:
+
+    ... | OMNIPANEL_REF=some-branch bash
 
 Unlike Hide Top Bar, OmniPanel's `metadata.json` has no `version` field, so
 there is no number to compare and no way to detect a downgrade that way.
 Instead `install.sh` refuses to run when the installed tree is not the one this
 repository last produced — which catches both an upstream update and edits made
-directly in the installed copy.
+directly in the installed copy. When that happens on a machine reached through
+the one-command form, there is no checkout to reconcile in, so the message
+tells you to clone first.
 
 Restarting is the one step that cannot be automated: GNOME Shell 45+ imports
 `extension.js` as an ES module and caches it, so disabling and re-enabling the
