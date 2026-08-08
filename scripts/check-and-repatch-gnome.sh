@@ -101,15 +101,33 @@ if [ "$FORCE" -eq 0 ]; then
     fi
 fi
 
+BUILD_VER=""
+
 fail() {
     log "ERRORE: $1"
-    echo "$UPSTREAM_VER" > "$FAIL_FILE"
+    echo "${BUILD_VER:-$UPSTREAM_VER}" > "$FAIL_FILE"
     notify_user "GNOME Patch FALLITA" "$1 — vedi $LOG_FILE. Ritenta con: sudo $SCRIPT_PATH --rebuild --force" \
         critical dialog-error
     exit 1
 }
 
-log "Avvio rebuild per gnome-shell $UPSTREAM_VER..."
+# Versione sorgente più recente realmente presente in archivio.
+# NON si può derivare dal pacchetto installato: dopo un SRU la versione su cui
+# era stata fatta l'ultima build sparisce dall'archivio (Ubuntu tiene una sola
+# versione per sorgente per suite) e `apt-get source` fallisce per sempre.
+archive_source_ver() {
+    local v best=""
+    while read -r v; do
+        [ -n "$v" ] || continue
+        if [ -z "$best" ] || dpkg --compare-versions "$v" gt "$best"; then
+            best="$v"
+        fi
+    done < <(apt-cache madison gnome-shell 2>/dev/null \
+             | awk -F'|' '$3 ~ /Sources/ { gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2 }')
+    printf '%s' "$best"
+}
+
+log "Avvio rebuild (installato: $CURRENT_VER)..."
 
 # Attende che i lock apt/dpkg siano liberi (max 10 min)
 for _ in $(seq 1 120); do
@@ -118,6 +136,13 @@ for _ in $(seq 1 120); do
 done
 
 APT_OPTS=(-o DPkg::Lock::Timeout=600)
+
+apt-get "${APT_OPTS[@]}" update >> "$LOG_FILE" 2>&1 || true
+
+BUILD_VER=$(archive_source_ver)
+[ -n "$BUILD_VER" ] || fail "nessun sorgente gnome-shell in archivio (deb-src abilitato in /etc/apt/sources.list.d/*.sources?)"
+log "Versione sorgente da compilare: $BUILD_VER"
+
 apt-get "${APT_OPTS[@]}" build-dep gnome-shell -y >> "$LOG_FILE" 2>&1 \
     || fail "apt-get build-dep fallito"
 
@@ -125,15 +150,15 @@ install -d -o "$PATCH_USER" -g "$PATCH_USER" "$BUILD_DIR"
 cd "$BUILD_DIR" || fail "BUILD_DIR inaccessibile"
 rm -rf gnome-shell-*/ ./*.deb ./*.buildinfo ./*.changes ./*.ddeb
 
-runuser -u "$PATCH_USER" -- apt-get source "gnome-shell=$UPSTREAM_VER" >> "$LOG_FILE" 2>&1 \
-    || fail "apt-get source fallito per gnome-shell=$UPSTREAM_VER"
+runuser -u "$PATCH_USER" -- apt-get source "gnome-shell=$BUILD_VER" >> "$LOG_FILE" 2>&1 \
+    || fail "apt-get source fallito per gnome-shell=$BUILD_VER"
 
 SOURCE_DIR=$(ls -d gnome-shell-*/ 2>/dev/null | head -1)
 [ -n "$SOURCE_DIR" ] || fail "sorgenti non trovati dopo apt-get source"
 cd "$SOURCE_DIR"
 
-PATCHED_VER="${UPSTREAM_VER}+patched1"
-ESCAPED_VER=$(printf '%s' "$UPSTREAM_VER" | sed 's/[.+]/\\&/g')
+PATCHED_VER="${BUILD_VER}+patched1"
+ESCAPED_VER=$(printf '%s' "$BUILD_VER" | sed 's/[.+]/\\&/g')
 sed -i "1s/(${ESCAPED_VER})/(${PATCHED_VER})/" debian/changelog
 grep -q "(${PATCHED_VER})" debian/changelog || fail "aggiornamento debian/changelog fallito"
 

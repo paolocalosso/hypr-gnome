@@ -4,10 +4,36 @@ Patch set per avere **angoli arrotondati sulle finestre con sfondo blurrato** su
 
 Combina:
 - patch a `gnome-shell` che aggiunge `corner-radius` a `ShellBlurEffect` (C)
-- patch a **Blur My Shell v72** (BMS) che forza il `corner_radius` via `gi://Blur`
-- patch a **Rounded Window Corners Reborn** (RWC) per compatibilità con BMS patchato
+- **Blur My Shell** buildata da upstream `master` (supporta nativamente `corner_radius` via `gi://Blur`, **non più patchata**)
+- patch a **Rounded Window Corners Reborn** (RWC) per compatibilità con BMS
 
 Tested su: Ubuntu con GNOME Shell 49, 50.
+
+---
+
+## Stato BMS: patch dismessa (agosto 2026)
+
+Upstream ha assorbito tutto ciò che faceva `BlurMyShell_v72_gnome50.patch`:
+
+- `src/effects/native_dynamic_gaussian_blur.js` importa `gi://Blur` da solo
+  (`utils.is_usable_blur_module()`) e rileva `corner-radius` a runtime
+  (`SUPPORTS_CORNER_RADIUS`), con fallback su `Shell.BlurEffect`;
+- `corner-radius` + `corner-when-maximized` sono chiavi di schema ufficiali con
+  la relativa UI in preferenze;
+- `metadata.json` dichiara shell-version fino a 51, quindi niente più patch GNOME 50;
+- `is_wayland` su GNOME ≥ 50 è gestito upstream senza chiamare
+  `Meta.is_wayland_compositor()`.
+
+In più master aggiunge il componente **Popups blur** (`src/components/popup/`):
+blur su menù a tendina, quick settings, calendario/notifiche, OSD, switcher e
+dialoghi, con raggio angoli separato per tipo di superficie.
+
+Le patch BMS in `patches/` restano solo come riferimento storico: **non vanno
+più applicate**.
+
+Il tarball nel repo è buildato da upstream `master` @ **`01b81ed`** (2026-08-07),
+con `version` forzata a 99 in `metadata.json` per impedire che extensions.gnome.org
+sovrascriva l'installazione con la release ufficiale.
 
 ---
 
@@ -16,14 +42,21 @@ Tested su: Ubuntu con GNOME Shell 49, 50.
 | File | Scopo |
 |---|---|
 | `patches/GnomeShell_BlurEffect__rounded_corners_mask.patch` | Aggiunge `corner-radius` a `ShellBlurEffect` (C) — **critico**, invariato |
-| `patches/BlurMyShell_v72_gnome50.patch` | Patch per BMS upstream v72 su GNOME 50 (forza `corner_radius` con `Shell.BlurEffect` patchato + fallback `gi://Blur`) |
 | `patches/RoundedWindowCorners_main_gnome50_bms_compat.patch` | Patch per RWC upstream main su GNOME 50 (BMS compat: usa `get_last_child()`) |
-| `patches/BlurMyShell_Add_corner_radius_to_NativeDynamicBlurEffect_UI.patch` | Vecchia patch dbrun3 (riferimento storico, non usare su v72) |
+| `patches/BlurMyShell_v72_gnome50.patch` | **Obsoleta** — assorbita da upstream, riferimento storico |
+| `patches/BlurMyShell_gnome50_meta_is_wayland.patch` | **Obsoleta** — gestita da upstream, riferimento storico |
+| `patches/BlurMyShell_Add_corner_radius_to_NativeDynamicBlurEffect_UI.patch` | Vecchia patch dbrun3 (riferimento storico) |
 | `patches/RoundedWindowCorners_bms_compatibility.patch` | Vecchia patch dbrun3 (riferimento storico, non usare su main) |
-| `extensions/blur-my-shell@aunetx.tar.gz` | BMS v72 patchata per GNOME 50 |
+| `extensions/blur-my-shell@aunetx.tar.gz` | BMS upstream master `01b81ed`, non patchata |
 | `extensions/rounded-window-corners@fxgn.tar.gz` | RWC main patchata per GNOME 50 + BMS compat |
 | `scripts/check-and-repatch-gnome.sh` | Rebuild automatica dopo aggiornamento gnome-shell |
 | `etc/apt/apt.conf.d/99gnome-blur-patch` | Hook apt che lancia lo script dopo ogni upgrade |
+
+> **Perché RWC resta patchata:** BMS master inserisce ancora il suo blur actor
+> con `insert_child_at_index(window_actor, 0)` e lo chiama
+> `bms-application-blurred-widget`, mentre RWC main usa ancora `get_first_child()`
+> in `unwrapActor()`. Senza la patch, RWC applica l'effetto al widget di BMS
+> invece che alla finestra.
 
 ---
 
@@ -140,6 +173,71 @@ gdbus call --session \
 
 ---
 
+## Popups blur (menù, quick settings, notifiche)
+
+Dopo l'installazione: **Estensioni → Blur my Shell → preferenze → Popups**.
+
+Le chiavi di schema rilevanti (`org.gnome.shell.extensions.blur-my-shell.popup`),
+con i default upstream:
+
+| Chiave | Default | Cosa copre |
+|---|---|---|
+| `blur` | `true` | interruttore generale |
+| `pipeline` | `pipeline_default_rounded` | pipeline usata per i popup |
+| `sigma` / `brightness` | `30` / `0.6` | intensità e luminosità |
+| `menu-corner-radius` | `20` | menù a tendina (incluso Arc Menu) |
+| `quick-settings-corner-radius` | `36` | quick settings e calendario |
+| `notification-corner-radius` | `18` | notifiche |
+| `osd-corner-radius` | `28` | OSD volume/luminosità e switcher |
+| `dialog-corner-radius` | `18` | dialoghi modali |
+| `override-background` / `style-popup` | `true` / `3` | sostituzione dello sfondo del popup |
+
+Se un'altra estensione tematizza i menù (es. Open Bar), abbassa lì l'alpha del
+background dei menù, altrimenti copre il blur.
+
+---
+
+## Risincronizzare BMS da upstream
+
+Quando esce una release nuova (o serve un master più recente):
+
+```bash
+git clone https://github.com/aunetx/blur-my-shell /tmp/bms-master
+cd /tmp/bms-master && git rev-parse --short HEAD   # annota il commit nel README
+
+# build "alla gnome-extensions pack", senza installare
+OUT=/tmp/bms-build/blur-my-shell@aunetx
+rm -rf /tmp/bms-build && mkdir -p "$OUT"
+cp -r src/* "$OUT"/
+cp metadata.json LICENSE "$OUT"/
+cp -r resources/icons "$OUT"/icons
+cp -r resources/ui "$OUT"/ui
+mkdir -p "$OUT"/schemas && cp schemas/*.gschema.xml "$OUT"/schemas/
+glib-compile-schemas "$OUT"/schemas/
+for po in po/*.po; do
+    lang=$(basename "$po" .po)
+    mkdir -p "$OUT/locale/$lang/LC_MESSAGES"
+    msgfmt "$po" -o "$OUT/locale/$lang/LC_MESSAGES/blur-my-shell@aunetx.mo"
+done
+
+# blocca l'auto-update da extensions.gnome.org
+sed -i 's/"version": [0-9]*/"version": 99/' "$OUT"/metadata.json
+
+cd /tmp/bms-build && tar -czf .../extensions/blur-my-shell@aunetx.tar.gz 'blur-my-shell@aunetx'
+```
+
+Dopo l'aggiornamento del tarball, ricontrolla che RWC serva ancora la patch:
+
+```bash
+grep -n "insert_child_at_index" /tmp/bms-master/src/conveniences/dummy_pipeline.js
+grep -n "get_first_child" ~/.local/share/gnome-shell/extensions/rounded-window-corners@fxgn/manager/utils.js
+```
+
+Se BMS smettesse di inserire il blur actor in posizione 0, o se RWC passasse a
+`get_last_child()`, la patch RWC diventerebbe superflua.
+
+---
+
 ## Manutenzione ordinaria
 
 ### Aggiornamento automatico
@@ -173,8 +271,18 @@ tail -f ~/gnome-patch-build.log
 
 ## Note tecniche
 
-- La versione patchata ha suffisso `+patched1` (es. `50.0-1ubuntu1+patched1`)
-  che la rende sempre prioritaria rispetto alla versione ufficiale del repo.
+- La versione patchata ha suffisso `+patched1` (es. `50.1-0ubuntu1.2+patched1`).
+  Attenzione: **non** la rende prioritaria per sempre. Regge finché l'archivio
+  resta sulla stessa versione, ma il primo SRU successivo la supera:
+  `50.1-0ubuntu1.1+patched1` è **minore** di `50.1-0ubuntu1.2` (dopo `0ubuntu1.`
+  il confronto è numerico, `1` < `2`). Verifica con
+  `dpkg --compare-versions A lt B`. È comportamento voluto: apt aggiorna, il
+  pacchetto patchato viene sostituito, l'hook se ne accorge e ricostruisce.
+- Lo script determina la versione da compilare **dall'archivio**
+  (`apt-cache madison gnome-shell`, righe `Sources`), non dal pacchetto
+  installato. Derivarla dall'installato era un bug: dopo un SRU la versione su
+  cui era stata fatta l'ultima build sparisce dall'archivio e
+  `apt-get source gnome-shell=<vecchia>` fallisce per sempre.
 - I test di build (`meson test`) vengono saltati con `DEB_BUILD_OPTIONS=nocheck`
   perché richiedono una sessione D-Bus non disponibile in fase di build.
 - BMS e RWC nel repo sono già pre-patchate per GNOME 50. Se viene rilasciata
@@ -212,6 +320,43 @@ ldconfig -p | grep blur-effect
 ls /usr/lib/x86_64-linux-gnu/girepository-1.0/Blur-1.0.typelib
 ```
 Se mancano → rivedi sezione "Prerequisito: libreria gnome-rounded-blur".
+
+### `apt-get source fallito per gnome-shell=<versione>`
+
+Diagnosi in due comandi:
+
+```bash
+apt-cache madison gnome-shell        # quali versioni esistono in archivio
+for f in /etc/apt/sources.list.d/*.sources; do
+  printf '%-28s %s\n' "$(basename "$f")" "$(grep -h '^Types:' "$f" | tr '\n' ' ')"
+done
+```
+
+**Caso 1 — la versione richiesta non è più in archivio.** È il caso più comune:
+un SRU l'ha superata e Ubuntu tiene una sola versione per sorgente per suite.
+Lo era anche nelle versioni vecchie dello script, che pinnavano la versione
+derivandola dal pacchetto *installato*. Risolto: ora la versione da compilare
+viene presa dalle righe `Sources` di `apt-cache madison`. Se ti capita con uno
+script vecchio, aggiornalo da `scripts/` e rilancia.
+
+**Caso 2 — deb-src non abilitato.** Su Ubuntu 24.04+ i repo usano il formato
+**deb822**: non c'è nessuna riga `deb-src` da scommentare, le sorgenti si
+abilitano aggiungendo `deb-src` alla riga `Types:` di `ubuntu.sources`.
+
+```bash
+sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+sudo apt update
+```
+
+In entrambi i casi, per ripartire:
+
+```bash
+sudo rm -f /var/lib/gnome-blur-patch/failed
+sudo ~/scripts/check-and-repatch-gnome.sh --rebuild --force
+```
+
+> `install.sh` salta del tutto la rebuild se gnome-shell risulta già patchato
+> (`+patched1`). Per forzarla comunque: `bash install.sh --rebuild`.
 
 ### Build gnome-shell fallisce sulla patch
 Controlla `~/gnome-patch-build.log`. La patch `GnomeShell_BlurEffect__rounded_corners_mask.patch`

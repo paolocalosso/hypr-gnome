@@ -69,13 +69,57 @@ else
     ok "Spazio disco: ${AVAIL_GB}GB disponibili"
 fi
 
-# ── Controllo: deb-src abilitato ─────────────────────────────────────────────
-if ! grep -rq "deb-src" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
-    warn "deb-src non trovato — abilitazione in corso..."
-    sudo sed -i 's/^# deb-src/deb-src/' /etc/apt/sources.list
-    sudo apt update -q
+# ── Controllo: sorgenti di gnome-shell scaricabili ───────────────────────────
+# Non basta cercare la stringa "deb-src": Ubuntu 24.04+ usa il formato deb822
+# (/etc/apt/sources.list.d/*.sources), dove le sorgenti si abilitano aggiungendo
+# deb-src alla riga "Types:". Il test affidabile è chiedere ad apt se sa dove
+# prendere il sorgente della versione installata.
+GNOME_SHELL_VER=$(dpkg-query -W -f='${Version}' gnome-shell 2>/dev/null || true)
+GNOME_SHELL_UPSTREAM_VER="${GNOME_SHELL_VER%+patched*}"
+
+source_available() {
+    apt-get source --print-uris "gnome-shell=$GNOME_SHELL_UPSTREAM_VER" >/dev/null 2>&1
+}
+
+enable_deb_src() {
+    local changed=0 f
+    # formato deb822 (Ubuntu 24.04+)
+    for f in /etc/apt/sources.list.d/*.sources; do
+        [ -e "$f" ] || continue
+        if grep -qE '^Types:[[:space:]].*\bdeb\b' "$f" && ! grep -qE '^Types:[[:space:]].*\bdeb-src\b' "$f"; then
+            sudo sed -i -E 's/^(Types:[[:space:]]+deb)([[:space:]]|$)/\1 deb-src\2/' "$f"
+            changed=1
+        fi
+    done
+    # formato one-line legacy
+    for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
+        [ -e "$f" ] || continue
+        if grep -qE '^[[:space:]]*#[[:space:]]*deb-src' "$f"; then
+            sudo sed -i -E 's/^[[:space:]]*#[[:space:]]*deb-src/deb-src/' "$f"
+            changed=1
+        fi
+    done
+    return $(( changed ? 0 : 1 ))
+}
+
+if source_available; then
+    ok "Sorgenti gnome-shell disponibili ($GNOME_SHELL_UPSTREAM_VER)"
+else
+    warn "Sorgenti gnome-shell non disponibili — abilito deb-src..."
+    if enable_deb_src; then
+        sudo apt update -q
+    fi
+    if source_available; then
+        ok "deb-src abilitato, sorgenti disponibili"
+    else
+        error "Impossibile scaricare i sorgenti di gnome-shell=$GNOME_SHELL_UPSTREAM_VER.
+       Abilita a mano le sorgenti e rilancia:
+         sudo sed -i 's/^Types: deb\$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+         sudo apt update
+       Verifica con:
+         apt-get source --print-uris gnome-shell=$GNOME_SHELL_UPSTREAM_VER"
+    fi
 fi
-ok "deb-src abilitato"
 
 # ── 1. Copia patch ────────────────────────────────────────────────────────────
 section "1/5 — Patch"
@@ -97,9 +141,14 @@ ok "Hook installato in $APT_HOOK"
 
 # ── 4. Estensioni ─────────────────────────────────────────────────────────────
 section "4/5 — Estensioni GNOME"
-mkdir -p "$BMS_DIR" "$RWC_DIR"
+mkdir -p "$RWC_DIR"
 
+# BMS: pulizia completa prima di estrarre. Il tarball è ora buildato da upstream
+# master (non più v72 patchata): senza wipe resterebbero file obsoleti della
+# vecchia versione mescolati ai nuovi.
 info "Installazione blur-my-shell..."
+rm -rf "$BMS_DIR"
+mkdir -p "$BMS_DIR"
 tar -xzf "$REPO_DIR/extensions/blur-my-shell@aunetx.tar.gz" \
     -C "$BMS_DIR" --strip-components=1
 ok "blur-my-shell installata in $BMS_DIR"
@@ -119,30 +168,36 @@ if [ -f "$RWC_FIX_PATCH" ] && ! grep -q "typeof Meta.is_wayland_compositor" "$RW
     fi
 fi
 
-BMS_FIX_PATCH="$REPO_DIR/patches/BlurMyShell_gnome50_meta_is_wayland.patch"
-if [ -f "$BMS_FIX_PATCH" ] && ! grep -q "typeof Meta.is_wayland_compositor" "$BMS_DIR/components/applications.js" 2>/dev/null; then
-    if ( cd "$BMS_DIR" && patch -p1 --forward < "$BMS_FIX_PATCH" ) >/dev/null 2>&1; then
-        ok "Patch BMS GNOME 50 (is_wayland) applicata"
-    else
-        warn "Patch BMS GNOME 50 fallita (forse già applicata)"
-    fi
-fi
+# Nessuna patch BMS da applicare: upstream master gestisce nativamente sia
+# GNOME 50 (is_wayland via versione shell) sia corner_radius (gi://Blur).
+# Le vecchie patch BMS restano in patches/ solo come riferimento storico.
 
 info "Compilazione schemi BMS..."
 glib-compile-schemas "$BMS_DIR/schemas/" 2>/dev/null && ok "Schemi compilati" || warn "Compilazione schemi fallita (non bloccante)"
 
 # ── 5. Build gnome-shell patchato ─────────────────────────────────────────────
 section "5/5 — Build gnome-shell patchato"
-info "Avvio build (15-30 minuti)..."
-info "Segui il progresso in un altro terminale con: tail -f $LOG_FILE"
-echo ""
 
-if sudo bash "$SCRIPTS_DIR/check-and-repatch-gnome.sh" --rebuild --force; then
-    echo ""
-    ok "Build completata!"
+# Se gnome-shell è già patchato non c'è niente da ricostruire: la rebuild serve
+# solo dopo un aggiornamento del pacchetto che ha sostituito la versione patchata.
+# Usa --rebuild per forzarla comunque.
+if [ "$GNOME_SHELL_VER" != "$GNOME_SHELL_UPSTREAM_VER" ] && [ "${1:-}" != "--rebuild" ]; then
+    ok "gnome-shell è già patchato ($GNOME_SHELL_VER) — rebuild saltata"
+    info "Per forzarla comunque: bash install.sh --rebuild"
 else
+    info "Avvio build (15-30 minuti)..."
+    info "Segui il progresso in un altro terminale con: tail -f $LOG_FILE"
     echo ""
-    error "Build fallita. Controlla il log: $LOG_FILE"
+
+    if sudo bash "$SCRIPTS_DIR/check-and-repatch-gnome.sh" --rebuild --force; then
+        echo ""
+        ok "Build completata!"
+    else
+        echo ""
+        error "Build fallita. Controlla il log: $LOG_FILE
+       Ultime righe:
+$(tail -n 15 "$LOG_FILE" 2>/dev/null | sed 's/^/         /')"
+    fi
 fi
 
 # ── Riepilogo finale ──────────────────────────────────────────────────────────
