@@ -11,7 +11,7 @@ Tested su: Ubuntu con GNOME Shell 49, 50.
 
 ---
 
-## Stato BMS: patch dismessa (agosto 2026)
+## Stato BMS: patch v72 dismessa (agosto 2026)
 
 Upstream ha assorbito tutto ciò che faceva `BlurMyShell_v72_gnome50.patch`:
 
@@ -28,12 +28,19 @@ In più master aggiunge il componente **Popups blur** (`src/components/popup/`):
 blur su menù a tendina, quick settings, calendario/notifiche, OSD, switcher e
 dialoghi, con raggio angoli separato per tipo di superficie.
 
-Le patch BMS in `patches/` restano solo come riferimento storico: **non vanno
-più applicate**.
+Le vecchie patch BMS in `patches/` restano solo come riferimento storico: **non
+vanno più applicate**.
 
 Il tarball nel repo è buildato da upstream `master` @ **`01b81ed`** (2026-08-07),
 con `version` forzata a 99 in `metadata.json` per impedire che extensions.gnome.org
 sovrascriva l'installazione con la release ufficiale.
+
+### Unica patch BMS ancora attiva
+
+`patches/BlurMyShell_popup_background_color.patch` aggiunge il colore di
+background configurabile per i popup (vedi sotto). È **già incorporata nel
+tarball**, quindi l'installazione non la applica a runtime — va riapplicata solo
+quando si risincronizza BMS da upstream.
 
 ---
 
@@ -43,11 +50,12 @@ sovrascriva l'installazione con la release ufficiale.
 |---|---|
 | `patches/GnomeShell_BlurEffect__rounded_corners_mask.patch` | Aggiunge `corner-radius` a `ShellBlurEffect` (C) — **critico**, invariato |
 | `patches/RoundedWindowCorners_main_gnome50_bms_compat.patch` | Patch per RWC upstream main su GNOME 50 (BMS compat: usa `get_last_child()`) |
+| `patches/BlurMyShell_popup_background_color.patch` | Colore + opacità di background dei popup configurabili — **attiva**, già nel tarball |
 | `patches/BlurMyShell_v72_gnome50.patch` | **Obsoleta** — assorbita da upstream, riferimento storico |
 | `patches/BlurMyShell_gnome50_meta_is_wayland.patch` | **Obsoleta** — gestita da upstream, riferimento storico |
 | `patches/BlurMyShell_Add_corner_radius_to_NativeDynamicBlurEffect_UI.patch` | Vecchia patch dbrun3 (riferimento storico) |
 | `patches/RoundedWindowCorners_bms_compatibility.patch` | Vecchia patch dbrun3 (riferimento storico, non usare su main) |
-| `extensions/blur-my-shell@aunetx.tar.gz` | BMS upstream master `01b81ed`, non patchata |
+| `extensions/blur-my-shell@aunetx.tar.gz` | BMS upstream master `01b81ed` + patch colore background popup |
 | `extensions/rounded-window-corners@fxgn.tar.gz` | RWC main patchata per GNOME 50 + BMS compat |
 | `scripts/check-and-repatch-gnome.sh` | Rebuild automatica dopo aggiornamento gnome-shell |
 | `etc/apt/apt.conf.d/99gnome-blur-patch` | Hook apt che lancia lo script dopo ogni upgrade |
@@ -191,9 +199,52 @@ con i default upstream:
 | `osd-corner-radius` | `28` | OSD volume/luminosità e switcher |
 | `dialog-corner-radius` | `18` | dialoghi modali |
 | `override-background` / `style-popup` | `true` / `3` | sostituzione dello sfondo del popup |
+| `custom-background` | `false` | usa un colore scelto da te invece di quello dello stile |
+| `background-color` | `(0.176,0.176,0.196,0.22)` | colore del popup, con l'alpha come opacità |
 
 Se un'altra estensione tematizza i menù (es. Open Bar), abbassa lì l'alpha del
 background dei menù, altrimenti copre il blur.
+
+### Colore e trasparenza personalizzati
+
+Aggiunta da `patches/BlurMyShell_popup_background_color.patch`. Upstream offre
+solo i tre stili fissi di `styles/popup/base.css` (transparent/light/dark, più
+il rilevamento automatico); l'interruttore **Custom color** dentro *Override
+background* sblocca due controlli: **Color** (color picker) e **Opacity**
+(slider 0.00–1.00).
+
+Il default `(0.176, 0.176, 0.196, 0.22)` è esattamente `rgba(45, 45, 50, 0.22)`,
+cioè il colore dello stile *dark*: attivare l'opzione senza toccare nulla non
+cambia l'aspetto.
+
+I due controlli scrivono nella stessa chiave `background-color` di tipo
+`(dddd)`: RGB dal color picker, alpha dallo slider. Da riga di comando:
+
+```bash
+SCHEMA=org.gnome.shell.extensions.blur-my-shell.popup
+gsettings set $SCHEMA custom-background true
+# blu notte al 35% di opacità
+gsettings set $SCHEMA background-color '(0.06, 0.09, 0.20, 0.35)'
+```
+
+**Come funziona.** Il colore viene applicato come dichiarazione *inline* su ogni
+superficie blurrata, non via CSS. È l'unico modo per battere le regole
+`background: … !important` dello stylesheet: St accoda le dichiarazioni inline
+dopo quelle risolte dai fogli di stile — importanza inclusa — e tiene l'ultima
+che incontra (`ensure_properties` + `_st_theme_node_ensure_background` in
+`gnome-shell/src/st/st-theme-node.c`).
+
+Lo stile selezionato nel menu **Background style** resta attivo e continua a
+tematizzare il *contenuto* dei popup (quick toggles, calendario, notifiche,
+testo, scrollbar): è quello che tiene leggibile l'interno qualunque colore
+scegli. Le due opzioni sono quindi ortogonali — scegli lo stile in base al
+contrasto che vuoi per il testo, il colore in base all'estetica.
+
+> **Limite noto:** ricevono il colore solo le superfici che ottengono un proprio
+> blur (menù, quick settings, calendario, banner di notifica, OSD, switcher,
+> dialoghi). Gli elementi annidati che upstream tinge a parte — i box dei
+> sottomenù (`.popup-sub-menu > StBoxLayout`) e le singole notifiche in lista
+> (`.message`) — restano sulla tinta fissa dello stile scelto.
 
 ---
 
@@ -213,17 +264,33 @@ cp metadata.json LICENSE "$OUT"/
 cp -r resources/icons "$OUT"/icons
 cp -r resources/ui "$OUT"/ui
 mkdir -p "$OUT"/schemas && cp schemas/*.gschema.xml "$OUT"/schemas/
-glib-compile-schemas "$OUT"/schemas/
 for po in po/*.po; do
     lang=$(basename "$po" .po)
     mkdir -p "$OUT/locale/$lang/LC_MESSAGES"
     msgfmt "$po" -o "$OUT/locale/$lang/LC_MESSAGES/blur-my-shell@aunetx.mo"
 done
 
+# riapplica la patch del colore di background dei popup, POI compila gli schemi
+# (la patch aggiunge due chiavi allo gschema)
+( cd "$OUT" && patch -p1 --forward < .../patches/BlurMyShell_popup_background_color.patch )
+glib-compile-schemas "$OUT"/schemas/
+
 # blocca l'auto-update da extensions.gnome.org
 sed -i 's/"version": [0-9]*/"version": 99/' "$OUT"/metadata.json
 
-cd /tmp/bms-build && tar -czf .../extensions/blur-my-shell@aunetx.tar.gz 'blur-my-shell@aunetx'
+cd /tmp/bms-build && tar -czf .../extensions/blur-my-shell@aunetx.tar.gz \
+    --sort=name --owner=0 --group=0 --numeric-owner --mtime='<data odierna>' \
+    'blur-my-shell@aunetx'
+```
+
+Se la patch non si applica più pulita, rifalla a mano: tocca `keys.js`,
+`schemas/*.gschema.xml`, `ui/popup.ui`, `preferences/popup.js` e
+`components/popup/surface_{style,signals}.js`. Verifica poi che le chiavi ci
+siano davvero nello gschema compilato:
+
+```bash
+GSETTINGS_SCHEMA_DIR="$OUT/schemas" gsettings list-keys \
+    org.gnome.shell.extensions.blur-my-shell.popup | grep -E 'background-color|custom-background'
 ```
 
 Dopo l'aggiornamento del tarball, ricontrolla che RWC serva ancora la patch:

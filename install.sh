@@ -168,9 +168,12 @@ if [ -f "$RWC_FIX_PATCH" ] && ! grep -q "typeof Meta.is_wayland_compositor" "$RW
     fi
 fi
 
-# Nessuna patch BMS da applicare: upstream master gestisce nativamente sia
-# GNOME 50 (is_wayland via versione shell) sia corner_radius (gi://Blur).
-# Le vecchie patch BMS restano in patches/ solo come riferimento storico.
+# Nessuna patch BMS da applicare a runtime: upstream master gestisce nativamente
+# sia GNOME 50 (is_wayland via versione shell) sia corner_radius (gi://Blur), e
+# BlurMyShell_popup_background_color.patch (colore di background dei popup) è già
+# incorporata nel tarball, come per RWC. Va riapplicata solo quando si
+# risincronizza il tarball da upstream — vedi README, sezione "Risincronizzare
+# BMS da upstream". Le vecchie patch BMS in patches/ sono riferimento storico.
 
 info "Compilazione schemi BMS..."
 glib-compile-schemas "$BMS_DIR/schemas/" 2>/dev/null && ok "Schemi compilati" || warn "Compilazione schemi fallita (non bloccante)"
