@@ -17,7 +17,11 @@ Re-apply after every resync of the BMS tarball from upstream:
     cd blur-my-shell@aunetx && patch -p1 --forward < BlurMyShell_popup_background_color.patch
     glib-compile-schemas schemas/
 
-diff -ruN -x gschemas.compiled bms-orig/components/popup/surface_signals.js bms/components/popup/surface_signals.js
+The declaration is applied whenever 'custom-background' is on, independently of
+'override-background': the inline style alone repaints the surface, so the
+style variant and its !important rules over the contents of the popups are not
+needed and can stay off, leaving another theming extension in charge of them.
+
 --- a/components/popup/surface_signals.js
 +++ b/components/popup/surface_signals.js
 @@ -101,6 +101,8 @@
@@ -29,7 +33,6 @@ diff -ruN -x gschemas.compiled bms-orig/components/popup/surface_signals.js bms/
          ].forEach(key => {
              const id = this.surface.settings.popup.settings.connect(
                  `changed::${key}`,
-diff -ruN -x gschemas.compiled bms-orig/components/popup/surface_style.js bms/components/popup/surface_style.js
 --- a/components/popup/surface_style.js
 +++ b/components/popup/surface_style.js
 @@ -1,3 +1,5 @@
@@ -38,7 +41,25 @@ diff -ruN -x gschemas.compiled bms-orig/components/popup/surface_style.js bms/co
  export const PopupBlurSurfaceStyle = class PopupBlurSurfaceStyle {
      constructor(surface) {
          this.surface = surface;
-@@ -28,6 +30,7 @@
+@@ -14,9 +16,16 @@
+     }
+ 
+     update_target_style() {
++        const popup = this.surface.settings.popup;
++
++        // A custom background is applied on its own, without the style variant:
++        // the inline declaration is enough to repaint the surface, and leaving
++        // 'override-background' off keeps the !important rules of
++        // styles/popup/base.css away from the contents of the popups, which is
++        // what lets another theming extension keep styling them.
+         if (
+             !this.surface.target.set_style
+-            || !this.surface.settings.popup.OVERRIDE_BACKGROUND
++            || (!popup.OVERRIDE_BACKGROUND && !popup.CUSTOM_BACKGROUND)
+         ) {
+             this.restore_target_style();
+             return;
+@@ -28,6 +37,7 @@
          try {
              this.surface.target.set_style(
                  `${base_style}${separator}border-radius: ${this.surface.get_corner_radius()}px;`
@@ -46,7 +67,7 @@ diff -ruN -x gschemas.compiled bms-orig/components/popup/surface_style.js bms/co
              );
              this.target_style_set = true;
          } catch (e) {
-@@ -35,6 +38,28 @@
+@@ -35,6 +45,28 @@
          }
      }
  
@@ -75,7 +96,6 @@ diff -ruN -x gschemas.compiled bms-orig/components/popup/surface_style.js bms/co
      restore_target_style() {
          if (!this.target_style_set || !this.surface.target.set_style)
              return;
-diff -ruN -x gschemas.compiled bms-orig/conveniences/keys.js bms/conveniences/keys.js
 --- a/conveniences/keys.js
 +++ b/conveniences/keys.js
 @@ -114,6 +114,8 @@
@@ -87,7 +107,6 @@ diff -ruN -x gschemas.compiled bms-orig/conveniences/keys.js bms/conveniences/ke
          ]
      },
      {
-diff -ruN -x gschemas.compiled bms-orig/preferences/popup.js bms/preferences/popup.js
 --- a/preferences/popup.js
 +++ b/preferences/popup.js
 @@ -25,7 +25,10 @@
@@ -143,7 +162,6 @@ diff -ruN -x gschemas.compiled bms-orig/preferences/popup.js bms/preferences/pop
      }
  
      change_blur_mode(is_static_blur, first_run) {
-diff -ruN -x gschemas.compiled bms-orig/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml bms/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml
 --- a/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml
 +++ b/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml
 @@ -677,6 +677,16 @@
@@ -163,7 +181,6 @@ diff -ruN -x gschemas.compiled bms-orig/schemas/org.gnome.shell.extensions.blur-
      </schema>
  
      <!-- HIDETOPBAR -->
-diff -ruN -x gschemas.compiled bms-orig/ui/popup.ui bms/ui/popup.ui
 --- a/ui/popup.ui
 +++ b/ui/popup.ui
 @@ -196,6 +196,51 @@
