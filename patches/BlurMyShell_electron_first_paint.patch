@@ -1,0 +1,42 @@
+Force dynamic blur to appear on a window's first frame.
+
+Apps that map their window before painting it (Electron/Chromium based apps
+are the typical case) don't emit a 'size-changed' after their first real
+frame. Because the applications component only repositions the dynamic blur
+actor on 'size-changed', the blur stays unpositioned/blank at launch until the
+window is minimized and restored (which finally emits 'size-changed').
+
+This connects a one-shot 'first-frame' handler on the window actor (dynamic
+blur only) that runs update_size() + a redraw once, right when the app paints
+its first frame — fixing the missing blur at launch without the manual
+minimize/restore workaround.
+
+Re-apply after every resync of the BMS tarball from upstream:
+    cd blur-my-shell@aunetx && patch -p1 --forward < BlurMyShell_electron_first_paint.patch
+
+--- a/components/applications.js	2026-08-07 00:00:00.000000000 +0200
++++ b/components/applications.js	2026-08-16 23:32:47.931000000 +0200
+@@ -236,6 +236,23 @@
+         );
+ 
+         this.check_blur(meta_window);
++        // Electron (and other apps that map their window before painting it)
++        // don't emit a 'size-changed' after their first real frame, so a
++        // dynamic blur actor stays unpositioned/blank until the window is
++        // minimized and restored. Force a single update once the window actor
++        // paints its first frame, which fixes the blur right at launch.
++        if (!this.settings.applications.STATIC_BLUR) {
++            const first_frame_actor = meta_window.get_compositor_private();
++            if (first_frame_actor) {
++                const first_frame_id = first_frame_actor.connect('first-frame', () => {
++                    first_frame_actor.disconnect(first_frame_id);
++                    if (this.meta_window_map.has(pid)) {
++                        this.update_size(pid);
++                        meta_window.blur_actor?.queue_redraw();
++                    }
++                });
++            }
++        }
+ 
+         if (this.settings.applications.STATIC_BLUR && meta_window.get_client_type() === Meta.WindowClientType.X11) {
+             const window_actor = meta_window.get_compositor_private();
