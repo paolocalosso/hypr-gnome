@@ -1,42 +1,101 @@
-Force dynamic blur to appear on a window's first frame.
+Rebuild a window's dynamic blur once it has actually painted.
 
-Apps that map their window before painting it (Electron/Chromium based apps
-are the typical case) don't emit a 'size-changed' after their first real
-frame. Because the applications component only repositions the dynamic blur
-actor on 'size-changed', the blur stays unpositioned/blank at launch until the
-window is minimized and restored (which finally emits 'size-changed').
+Clients that map their window before drawing real content (Electron/Chromium
+based apps such as Tabby or Claude Desktop are the typical case) still report a
+stale frame/buffer geometry while the blur actor is being created, and emit no
+`size-changed` after their first real frame. The dynamic blur therefore stays
+mispositioned or blank until the window is minimized and restored — the restore
+is what finally rebuilds it.
 
-This connects a one-shot 'first-frame' handler on the window actor (dynamic
-blur only) that runs update_size() + a redraw once, right when the app paints
-its first frame — fixing the missing blur at launch without the manual
-minimize/restore workaround.
+This schedules a one-shot refresh per window that removes and recreates the
+blur, which is what the manual minimize/restore was doing. It is triggered by
+the actor's `first-frame` signal and, as a fallback, by two short timeouts:
+`first-frame` may already have been emitted by the time the handler is
+connected, and some apps settle their geometry slightly later. Static blur is
+positioned against the monitor rather than the window buffer, so it is left
+untouched.
 
 Re-apply after every resync of the BMS tarball from upstream:
     cd blur-my-shell@aunetx && patch -p1 --forward < BlurMyShell_electron_first_paint.patch
 
---- a/components/applications.js	2026-08-07 00:00:00.000000000 +0200
-+++ b/components/applications.js	2026-08-16 23:32:47.931000000 +0200
-@@ -236,6 +236,23 @@
-         );
+--- a/components/applications.js	2026-08-16 23:45:58.973000000 +0200
++++ b/components/applications.js	2026-08-16 23:46:30.234000000 +0200
+@@ -1,5 +1,6 @@
+ import Meta from 'gi://Meta';
+ import Gio from 'gi://Gio';
++import GLib from 'gi://GLib';
+ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+ import * as Config from 'resource:///org/gnome/shell/misc/config.js';
+ 
+@@ -237,6 +238,14 @@
  
          this.check_blur(meta_window);
-+        // Electron (and other apps that map their window before painting it)
-+        // don't emit a 'size-changed' after their first real frame, so a
-+        // dynamic blur actor stays unpositioned/blank until the window is
-+        // minimized and restored. Force a single update once the window actor
-+        // paints its first frame, which fixes the blur right at launch.
-+        if (!this.settings.applications.STATIC_BLUR) {
-+            const first_frame_actor = meta_window.get_compositor_private();
-+            if (first_frame_actor) {
-+                const first_frame_id = first_frame_actor.connect('first-frame', () => {
-+                    first_frame_actor.disconnect(first_frame_id);
-+                    if (this.meta_window_map.has(pid)) {
-+                        this.update_size(pid);
-+                        meta_window.blur_actor?.queue_redraw();
-+                    }
-+                });
-+            }
-+        }
  
++        // Apps that map their window before painting real content (Electron and
++        // other Chromium based apps) report a stale frame/buffer geometry while
++        // the blur actor is being created, so the dynamic blur ends up
++        // mispositioned or blank until the window is minimized and restored.
++        // Schedule a one-shot rebuild of the blur once the window has actually
++        // painted, which is what the manual minimize/restore was doing.
++        this.schedule_initial_refresh(meta_window);
++
          if (this.settings.applications.STATIC_BLUR && meta_window.get_client_type() === Meta.WindowClientType.X11) {
              const window_actor = meta_window.get_compositor_private();
+             window_actor.connect('child-added', _ => {
+@@ -250,6 +259,56 @@
+         }
+     }
+ 
++    /// Rebuilds the blur of a freshly created window once it has painted.
++    ///
++    /// Some clients (Electron/Chromium based ones in particular) map their
++    /// window before drawing any real content. When that happens the frame and
++    /// buffer rectangles used to size and place the blur actor are still stale,
++    /// and no `size-changed` follows the first real frame, so the blur stays
++    /// wrong until the user minimizes and restores the window.
++    ///
++    /// The refresh is attempted on the actor's first frame, and again on a
++    /// couple of short timeouts: the first-frame signal may already have been
++    /// emitted by the time we connect to it, and some apps only settle their
++    /// geometry slightly later. The refresh runs at most once per window.
++    schedule_initial_refresh(meta_window) {
++        // Static blur is positioned against the monitor, not the window buffer,
++        // so it does not suffer from this and must not be recreated.
++        if (this.settings.applications.STATIC_BLUR)
++            return;
++
++        const pid = meta_window.bms_pid;
++
++        const refresh = () => {
++            // only ever run once, and only while the window is still tracked
++            if (meta_window._bms_refreshed || !this.meta_window_map.has(pid))
++                return;
++            meta_window._bms_refreshed = true;
++
++            // recreate the blur from scratch so that it picks up the geometry
++            // the window actually settled on
++            if (meta_window.blur_actor)
++                this.remove_blur(pid);
++            this.check_blur(meta_window);
++        };
++
++        const window_actor = meta_window.get_compositor_private();
++        if (window_actor) {
++            const id = window_actor.connect('first-frame', () => {
++                window_actor.disconnect(id);
++                refresh();
++            });
++        }
++
++        // fallbacks, in case `first-frame` was emitted before we connected
++        [300, 1500].forEach(delay => {
++            GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
++                refresh();
++                return GLib.SOURCE_REMOVE;
++            });
++        });
++    }
++
+     /// Updates the size of the blur actor associated to a meta window from its pid.
+     /// Accepts only tracked meta window (i.e `bms_pid` set), be it blurred or not.
+     update_size(pid) {
