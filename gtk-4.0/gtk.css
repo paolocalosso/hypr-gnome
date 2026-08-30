@@ -8766,3 +8766,66 @@ read if you used those and something break with a version upgrade you're on your
 @define-color popover_fg_color #e3e2be;
 @define-color shade_color rgba(251, 241, 199, 0.12);
 @define-color scrollbar_outline_color rgba(251, 241, 199, 0.12);
+
+/* === O-TILING START === */
+
+/* Rounded corners for normal floating windows */
+window.main-window,
+window.background,
+window.main-window .base,
+window.background .base,
+window.main-window stack,
+window.background stack,
+dialog {
+    border-radius: 10px;
+}
+
+headerbar {
+    border-radius: 10px 10px 0 0;
+}
+
+/* Remove rounded corners for maximized, tiled, snapped and fullscreen windows */
+window.maximized,
+window.tiled,
+window.tiled-top,
+window.tiled-bottom,
+window.tiled-left,
+window.tiled-right,
+window.fullscreen,
+window.maximized .main-window,
+window.maximized .background,
+window.maximized .base,
+window.maximized stack,
+window.tiled .main-window,
+window.tiled .background,
+window.tiled .base,
+window.tiled stack,
+window.fullscreen .main-window,
+window.fullscreen .background {
+    border-radius: 0;
+}
+
+window.maximized headerbar,
+window.tiled headerbar,
+window.tiled-top headerbar,
+window.tiled-bottom headerbar,
+window.tiled-left headerbar,
+window.tiled-right headerbar,
+window.fullscreen headerbar {
+    border-radius: 0;
+}
+
+/* === O-TILING END === */
+
+
+/* === UNITE FIX START === */
+/* Unite nasconde i window controls via @import in testa a questo file, ma la
+   regola windowcontrols:not(.empty).end:dir(ltr) del tema, più avanti nella
+   cascata, ne annulla il margin-right negativo e lascia lo spazio riservato.
+   Questa regola in coda ripristina il collasso. */
+window headerbar windowcontrols:not(.empty).end:dir(ltr) {
+  margin-right: -200px;
+  margin-left: 0;
+  opacity: 0;
+}
+/* === UNITE FIX END === */
