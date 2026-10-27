@@ -3543,14 +3543,14 @@ placessidebar.sidebar {
 
 placessidebar.sidebar > viewport.frame {
   border: none;
-  background-color: #e7e9ce;
+  background-color: #1b1d1c; /*#e7e9ce*/
   border-radius: 14px;
 }
 
 placessidebar.sidebar list {
   padding: 6px;
   background: none;
-  color: rgba(29, 32, 33, 0.6);
+  color: rgba(251, 241, 199, 0.6); /*rgba(29, 32, 33, 0.6)*/
 }
 
 placessidebar.sidebar row {
@@ -3558,7 +3558,7 @@ placessidebar.sidebar row {
   margin: 0;
   padding: 0;
   border-radius: 8px;
-  color: rgba(29, 32, 33, 0.6);
+  color: rgba(251, 241, 199, 0.6); /*rgba(29, 32, 33, 0.6)*/
 }
 
 placessidebar.sidebar row + row {
@@ -3566,7 +3566,7 @@ placessidebar.sidebar row + row {
 }
 
 placessidebar.sidebar row:hover, placessidebar.sidebar row:active {
-  color: rgba(29, 32, 33, 0.87);
+  color: rgba(251, 241, 199, 0.7); /*rgba(29, 32, 33, 0.87)*/
 }
 
 placessidebar.sidebar row > revealer {
@@ -3574,13 +3574,13 @@ placessidebar.sidebar row > revealer {
 }
 
 placessidebar.sidebar row:selected {
-  background-color: #1b1d1c;
+  background-color: rgba(251, 241, 199, 0.3); /*#1b1d1c*/
   font-weight: 500;
-  color: #e3e2be;
+  color: #1b1d1c; /*#e3e2be*/
 }
 
 placessidebar.sidebar row:disabled {
-  color: rgba(29, 32, 33, 0.3);
+  color: rgba(251, 241, 199, 0.3); /*rgba(29, 32, 33, 0.3)*/
 }
 
 placessidebar.sidebar row image.sidebar-icon {
@@ -5634,12 +5634,12 @@ window.background > box.vertical > box.horizontal > frame > border {
 window.background > box.vertical > box.horizontal > frame > scrolledwindow > viewport.frame list {
   border-radius: 14px;
   margin: 0 6px 6px;
-  background-color: #e7e9ce;
-  color: rgba(29, 32, 33, 0.87);
+  background-color: #1b1d1c; /*#e7e9ce*/
+  color: rgba(231, 233, 206, 0.87); /*rgba(29, 32, 33, 0.87)*/
 }
 
 window.background > box.vertical > box.horizontal > frame > scrolledwindow > viewport.frame list > row, window.background > box.vertical > box.horizontal > frame > scrolledwindow > viewport.frame list > row:hover, window.background > box.vertical > box.horizontal > frame > scrolledwindow > viewport.frame list > row:active, window.background > box.vertical > box.horizontal > frame > scrolledwindow > viewport.frame list > row:selected {
-  color: rgba(29, 32, 33, 0.87);
+  color: rgba(231, 233, 206, 0.87); /*rgba(29, 32, 33, 0.87)*/
 }
 
 window.background > box.vertical > box.horizontal > stack > widget > notebook.frame {
@@ -8088,25 +8088,25 @@ menubar.-vala-panel-background > menuitem:disabled {
 .nemo-window paned > .sidebar {
   padding: 0;
   margin: 6px 0 6px 6px;
-  background-color: #e7e9ce;
-  color: rgba(29, 32, 33, 0.87);
+  background-color: #1b1d1c; /*#e7e9ce*/
+  color: rgba(231, 233, 206, 0.87); /*rgba(29, 32, 33, 0.87)*/
   border-radius: 14px;
 }
 
 .nemo-window paned > .sidebar > scrolledwindow.frame treeview.view:not(:selected) {
-  color: rgba(29, 32, 33, 0.87);
+  color: rgba(231, 233, 206, 0.87); /*rgba(29, 32, 33, 0.87)*/
 }
 
 .nemo-window paned > .sidebar > scrolledwindow.frame treeview.view.expander {
-  color: rgba(29, 32, 33, 0.6);
+  color: rgba(251, 241, 199, 0.6); /*rgba(29, 32, 33, 0.6)*/
 }
 
 .nemo-window paned > .sidebar > scrolledwindow.frame treeview.view.expander:hover, .nemo-window paned > .sidebar > scrolledwindow.frame treeview.view.expander:active {
-  color: rgba(29, 32, 33, 0.87);
+  color: rgba(231, 233, 206, 0.87); /*rgba(29, 32, 33, 0.87)*/
 }
 
 .nemo-window paned > .sidebar > scrolledwindow.frame treeview.view.expander:disabled {
-  color: rgba(29, 32, 33, 0.3);
+  color: rgba(251, 241, 199, 0.3); /*rgba(29, 32, 33, 0.3)*/
 }
 
 .nemo-window paned > .sidebar .places-treeview {
