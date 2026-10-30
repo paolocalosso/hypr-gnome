@@ -65,6 +65,19 @@ reparenting the source actor of an open popup closes it — the pointer straying
 across a monitor edge, including onto a menu wide enough to reach past it, was
 enough. The move is now deferred while a top bar menu is open.
 
+**GNOME Shell 51.** Two removals stopped the extension from loading.
+`ui/pointerWatcher.js` is gone, and `secondary_panel_autohide.js` imported it
+at module level; it is now vendored as `pointerWatcher.js` (a verbatim copy of
+the 50.6 file, same API, built on `global.get_pointer()` and the core idle
+monitor, both still present in 51). And St widgets lost the `vertical`
+property, deprecated since 48, so every `new St.BoxLayout({vertical: ...})`
+threw; `st_compat.js` provides `boxOrientation()`, which yields `orientation`
+on 48+ and `vertical` on 46/47, and the 14 call sites in `panel_mover.js`,
+`stack_manager.js`, `tiling_manager.js` and `zone_designer.js` spread it in.
+`metadata.json` declares `"51"`. Signal-based event handlers
+(`button-press-event` and friends) are deprecated in 51 but still work, so they
+are left as they are for now.
+
 ## Installing
 
 On a machine with a checkout:

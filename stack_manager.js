@@ -5,6 +5,7 @@ import St from 'gi://St';
 import Clutter from 'gi://Clutter';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { applyWindowTransform, getSectionRect, Sections, isWindowIgnored } from './layout_definitions.js';
+import { boxOrientation } from './st_compat.js';
 
 export class StackManager {
     constructor(tilingManager) {
@@ -135,7 +136,7 @@ export class StackManager {
 
     _createOverlay(zone, actualMonitor) {
         let widget = new St.BoxLayout({
-            vertical: false,
+            ...boxOrientation(false),
             style: 'background-color: rgba(20, 20, 20, 0.4); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 4px; transition-duration: 150ms;',
             reactive: true,
             track_hover: true 
@@ -155,7 +156,7 @@ export class StackManager {
         let nextBtn = new St.Button({ child: new St.Icon({icon_name: 'go-next-symbolic', icon_size: 16}), style: btnStyle, reactive: true, track_hover: true });
         let toggleMenuBtn = new St.Button({ child: new St.Icon({icon_name: 'view-grid-symbolic', icon_size: 16}), style: btnStyle, reactive: true, track_hover: true });
 
-        let modeBox = new St.BoxLayout({ vertical: false, visible: false });
+        let modeBox = new St.BoxLayout({ ...boxOrientation(false), visible: false });
         let separator = new St.Widget({ style: 'width: 1px; background-color: rgba(255,255,255,0.2); margin: 0 6px;' });
         let modeGridBtn = new St.Button({ child: new St.Icon({icon_name: 'view-grid-symbolic', icon_size: 16}), style: btnStyle, reactive: true, track_hover: true });
         let modeColsBtn = new St.Button({ child: new St.Icon({icon_name: 'view-dual-symbolic', icon_size: 16}), style: btnStyle, reactive: true, track_hover: true });

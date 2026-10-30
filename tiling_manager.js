@@ -11,6 +11,7 @@ import { LayoutStorage } from './layout_storage.js';
 import { SnapEngine } from './snap_engine.js';
 import { StackManager } from './stack_manager.js';
 import { getSectionRect, fuzzyMatchAppToZone, applyWindowTransform, Sections, calculateTitleSimilarity, isWindowValid, isWindowIgnored } from './layout_definitions.js';
+import { boxOrientation } from './st_compat.js';
 
 export default class TilingManager {
     constructor(settings) {
@@ -209,21 +210,21 @@ export default class TilingManager {
         });
 
         let monitorContainer = new St.BoxLayout({
-            vertical: true,
+            ...boxOrientation(true),
             x: m.x, y: m.y, width: m.width, height: m.height,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER
         });
 
         let dialogBox = new St.BoxLayout({
-            vertical: true,
+            ...boxOrientation(true),
             style: 'background-color: #242424; padding: 24px; border-radius: 12px; border: 1px solid #555; box-shadow: 0 8px 16px rgba(0,0,0,0.8);'
         });
 
         let label = new St.Label({ text: title, style: 'font-weight: bold; font-size: 18px; margin-bottom: 16px; color: white;' });
         let entry = new St.Entry({ style: 'min-width: 300px; padding: 10px; border-radius: 6px; margin-bottom: 24px;', can_focus: true, reactive: true });
         
-        let btnBox = new St.BoxLayout({ vertical: false, style: 'spacing: 16px;' });
+        let btnBox = new St.BoxLayout({ ...boxOrientation(false), style: 'spacing: 16px;' });
         let cancelBtn = new St.Button({ label: 'Cancel', style: 'background-color: #444; color: white; padding: 8px 24px; border-radius: 6px;', reactive: true, can_focus: true, track_hover: true });
         let saveBtn = new St.Button({ label: 'Save', style: 'background-color: #0078d4; color: white; padding: 8px 24px; border-radius: 6px; font-weight: bold;', reactive: true, can_focus: true, track_hover: true });
 

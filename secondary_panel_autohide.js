@@ -40,7 +40,7 @@ import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Layout from 'resource:///org/gnome/shell/ui/layout.js';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
-import * as PointerWatcher from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
+import * as PointerWatcher from './pointerWatcher.js';
 
 const HIDETOPBAR_UUID = 'hidetopbar@mathieu.bidon.ca';
 const HIDETOPBAR_SCHEMA = 'org.gnome.shell.extensions.hidetopbar';

@@ -5,6 +5,7 @@ import St from 'gi://St';
 import Clutter from 'gi://Clutter';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { hexToRgba, getLayoutColors } from './layout_definitions.js';
+import { boxOrientation } from './st_compat.js';
 
 // --- USER ADJUSTABLE UI VARIABLES ---
 const TOPBAR_HEIGHT = 110; // Adjust the height of the top toolbar
@@ -59,7 +60,7 @@ export const ZoneDesignerRoot = GObject.registerClass(
             this.add_child(this._warningLabel);
 
             this._promptBox = new St.BoxLayout({ 
-                 vertical: false, 
+                 ...boxOrientation(false), 
                  visible: false, 
                  reactive: true,
                  style: 'background-color: rgba(40,40,40,0.95); padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.5);' 
@@ -72,7 +73,7 @@ export const ZoneDesignerRoot = GObject.registerClass(
                  reactive: true 
              });
 
-            let cancelBox = new St.BoxLayout({ vertical: false });
+            let cancelBox = new St.BoxLayout({ ...boxOrientation(false) });
             let cancelIcon = new St.Icon({ icon_name: 'window-close-symbolic', icon_size: 16, style: 'margin-right: 8px;' });
             let cancelLabel = new St.Label({ text: 'Cancel', y_align: Clutter.ActorAlign.CENTER });
             cancelBox.add_child(cancelIcon);
@@ -92,7 +93,7 @@ export const ZoneDesignerRoot = GObject.registerClass(
                 this._dragAction = null;
             });
 
-            let saveBox = new St.BoxLayout({ vertical: false });
+            let saveBox = new St.BoxLayout({ ...boxOrientation(false) });
             let saveIcon = new St.Icon({ icon_name: 'emblem-ok-symbolic', icon_size: 16, style: 'margin-right: 8px;' });
             let saveLabel = new St.Label({ text: 'Save', y_align: Clutter.ActorAlign.CENTER });
             saveBox.add_child(saveIcon);
@@ -126,7 +127,7 @@ export const ZoneDesignerRoot = GObject.registerClass(
 
             this._monitors.forEach((m, i) => {
                 let toolbar = new St.BoxLayout({
-                    vertical: false,
+                    ...boxOrientation(false),
                     style: 'background-color: rgba(30, 30, 30, 0.95); padding: 12px 24px; border-bottom: 1px solid rgba(255,255,255,0.1); box-shadow: 0 2px 4px rgba(0,0,0,0.2);',
                     reactive: true
                 });
@@ -154,7 +155,7 @@ export const ZoneDesignerRoot = GObject.registerClass(
                 });
                 this._cycleBtns.push(cycleBtn);
 
-                let newLayoutBox = new St.BoxLayout({ vertical: false, style: 'margin-right: 24px;', y_align: Clutter.ActorAlign.CENTER });
+                let newLayoutBox = new St.BoxLayout({ ...boxOrientation(false), style: 'margin-right: 24px;', y_align: Clutter.ActorAlign.CENTER });
                 
                 let newLayoutEntry = new St.Entry({
                     hint_text: 'New Layout Name...',
@@ -205,7 +206,7 @@ export const ZoneDesignerRoot = GObject.registerClass(
                     style: 'color: rgba(255,255,255,0.7); font-weight: 500; margin-right: 24px;'
                 });
                 
-                let quitBox = new St.BoxLayout({ vertical: false });
+                let quitBox = new St.BoxLayout({ ...boxOrientation(false) });
                 let quitIcon = new St.Icon({ icon_name: 'window-close-symbolic', icon_size: 16, style: 'margin-right: 8px; color: white;' });
                 let quitLabel = new St.Label({ text: 'Quit Designer', y_align: Clutter.ActorAlign.CENTER, style: 'color: white; font-weight: bold;' });
                 quitBox.add_child(quitIcon);
@@ -527,7 +528,7 @@ export const ZoneDesignerRoot = GObject.registerClass(
                     zoneBox.set_layout_manager(new Clutter.BinLayout());
 
                     let labelBox = new St.BoxLayout({
-                        vertical: false,
+                        ...boxOrientation(false),
                         style: 'background-color: rgba(40,40,40,0.95); border-radius: 8px; padding: 6px 8px; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 4px 8px rgba(0,0,0,0.3);',
                         x_align: Clutter.ActorAlign.CENTER,
                         y_align: Clutter.ActorAlign.CENTER
@@ -604,7 +605,7 @@ export const ZoneDesignerRoot = GObject.registerClass(
                         y_align: Clutter.ActorAlign.END,
                         x_expand: true, 
                         y_expand: true,
-                        vertical: false
+                        ...boxOrientation(false)
                     });
                     resizeHandle.add_child(new St.Icon({ icon_name: 'view-fullscreen-symbolic', icon_size: 16, style: 'color: white;' }));
 

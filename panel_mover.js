@@ -7,6 +7,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { SecondaryPanelAutohide, findOpenPanelMenu,
          setDebugEnabled as setAutohideDebug }
     from './secondary_panel_autohide.js';
+import { boxOrientation } from './st_compat.js';
 
 const SecondaryPanel = GObject.registerClass(
     class SecondaryPanel extends St.Widget {
@@ -260,7 +261,7 @@ export default class PanelMover {
             // Wrap the panel in a container box (like the real #panelBox) so
             // that CSS margins on #panel (e.g. OpenBar floating bar) are
             // absorbed by the box instead of shifting the panel sideways.
-            let box = new St.BoxLayout({ name: 'panelBox', vertical: true });
+            let box = new St.BoxLayout({ name: 'panelBox', ...boxOrientation(true) });
             box.add_child(panel);
             panel._box = box;
             panel._syncStyleFromMainPanel();
