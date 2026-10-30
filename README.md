@@ -1,13 +1,42 @@
 # blur-my-rounded-window-corners
 
-Patch set per avere **angoli arrotondati sulle finestre con sfondo blurrato** su GNOME Shell 49/50 (Ubuntu).
+Patch set per avere **angoli arrotondati sulle finestre con sfondo blurrato** su GNOME Shell 49/50/51 (Ubuntu).
 
 Combina:
 - patch a `gnome-shell` che aggiunge `corner-radius` a `ShellBlurEffect` (C)
 - **Blur My Shell** buildata da upstream `master` (supporta nativamente `corner_radius` via `gi://Blur`, **non più patchata**)
 - patch a **Rounded Window Corners Reborn** (RWC) per compatibilità con BMS
 
-Tested su: Ubuntu con GNOME Shell 49, 50.
+Tested su: Ubuntu con GNOME Shell 49, 50. GNOME 51 (Ubuntu 26.10): port di RWC fatto, da testare.
+
+---
+
+## GNOME 51: port degli effetti shader di RWC (ottobre 2026)
+
+GNOME Shell 51 ha rimosso `Shell.GLSLEffect`, su cui si basano i tre effetti di
+RWC (`clip_shadow_effect`, `linear_filter_effect`, `rounded_corners_effect`):
+senza port l'estensione non si carica. Il port nel tarball segue la
+[PR #175 upstream](https://github.com/flexagoon/rounded-window-corners/pull/175)
+(non ancora mergiata), ma resta **compatibile con 49/50**:
+
+- `effect/shader_compat.js` sceglie a runtime la classe base:
+  `Shell.GLSLEffect` se esiste (≤ 50), altrimenti `Clutter.ShaderEffect` (51);
+- `installFragmentShader()` mette sul prototipo, prima di `registerClass`, il
+  vfunc giusto: `vfunc_build_pipeline` + `add_glsl_snippet` su ≤ 50,
+  `vfunc_get_static_snippet` con un `Cogl.Snippet` (codice in `set_post`, come
+  il vecchio `is_replace=false`) su 51;
+- `setUniformFloat()` imposta gli uniform per nome su 51 e per location
+  (in cache per classe) su ≤ 50;
+- `metadata.json` dichiara `["49","50","51"]`.
+
+Lo shader `.frag` e le patch BMS-compat non cambiano. Quando upstream
+mergia la PR #175 e il tarball viene rigenerato da main, questo port si può
+sostituire con quello upstream (che però dichiara solo `"51"`).
+
+La patch C a gnome-shell (`GnomeShell_BlurEffect__rounded_corners_mask.patch`)
+si applica senza conflitti ai sorgenti di gnome-shell 51.1 (`git apply --check`);
+la build vera va verificata con `install.sh --rebuild` sulla prima macchina
+aggiornata.
 
 ---
 
@@ -56,7 +85,7 @@ quando si risincronizza BMS da upstream.
 | `patches/BlurMyShell_Add_corner_radius_to_NativeDynamicBlurEffect_UI.patch` | Vecchia patch dbrun3 (riferimento storico) |
 | `patches/RoundedWindowCorners_bms_compatibility.patch` | Vecchia patch dbrun3 (riferimento storico, non usare su main) |
 | `extensions/blur-my-shell@aunetx.tar.gz` | BMS upstream master `01b81ed` + patch colore background popup |
-| `extensions/rounded-window-corners@fxgn.tar.gz` | RWC main patchata per GNOME 50 + BMS compat |
+| `extensions/rounded-window-corners@fxgn.tar.gz` | RWC main patchata per GNOME 50 + BMS compat + effetti shader compatibili GNOME 51 |
 | `scripts/check-and-repatch-gnome.sh` | Rebuild automatica dopo aggiornamento gnome-shell |
 | `etc/apt/apt.conf.d/99gnome-blur-patch` | Hook apt che lancia lo script dopo ogni upgrade |
 
@@ -352,7 +381,7 @@ tail -f ~/gnome-patch-build.log
   `apt-get source gnome-shell=<vecchia>` fallisce per sempre.
 - I test di build (`meson test`) vengono saltati con `DEB_BUILD_OPTIONS=nocheck`
   perché richiedono una sessione D-Bus non disponibile in fase di build.
-- BMS e RWC nel repo sono già pre-patchate per GNOME 50. Se viene rilasciata
+- BMS e RWC nel repo sono già pre-patchate per GNOME 50 e 51. Se viene rilasciata
   una nuova versione upstream compatibile, aggiorna i tar.gz nel repo.
   La rebuild di gnome-shell **non tocca più le estensioni**: sono indipendenti
   dalla versione del pacchetto.
