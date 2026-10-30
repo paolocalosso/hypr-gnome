@@ -37,6 +37,13 @@ windows" preference is enforced in the pressure barrier handler and on
 actor if something else hides it, and `disable_unredirect()` is held for as
 long as the panel is up.
 
+**GNOME Shell 51 removed `ui/pointerWatcher.js`.** `panelVisibilityManager.js`
+imported it at module level, so on 51 the whole extension failed to load. The
+module is now vendored as `pointerWatcher.js` (a verbatim copy of the 50.6
+file: same `getPointerWatcher()`/`addWatch()`/`_removeWatch()` API, built on
+`global.get_pointer()` and the core idle monitor, both still present in 51),
+and `metadata.json` declares `"51"`. Works unchanged on the older shells.
+
 Smaller fixes that came out of the above: `_isHovering()` computes the panel
 rect live instead of reading a `_staticBox` that is only refreshed when a show
 animation completes; the fullscreen check uses the panel's own monitor instead
