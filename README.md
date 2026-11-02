@@ -89,6 +89,7 @@ sudo systemctl restart gdm3   # or: sudo systemctl restart gdm
 | `--user-transparent` | Fully transparent background for the user selector. |
 | `--no-user-hover-border` | No animated accent border on the username at hover. |
 | `--show-not-listed` | Keep the "Not listed?" button visible (hidden by default). |
+| `--show-submit-button` | Keep the GNOME 51 submit arrow inside the password field (hidden by default). |
 | `--no-element-effects` | Do not add the hover/selected accent effects. |
 | `-a, --accent HEX` | Border/effect color, e.g. `"#7aa2f7"`. |
 | `--pick-accent` | Choose the border color from a TUI palette. |

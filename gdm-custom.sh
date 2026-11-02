@@ -82,6 +82,10 @@ USER_ITEM_HOVER_BORDER=1
 # Hide the "Not listed?" button on the greeter (St has no 'visibility', so it
 # is collapsed via opacity + zero size). 1 = hidden, 0 = shown.
 HIDE_NOT_LISTED=1
+# Hide the "Submit" arrow (go-next) shown inside the password field since
+# GNOME 51, and give the entry back the right padding reserved for it.
+# Enter still submits. 1 = hidden, 0 = shown.
+HIDE_SUBMIT_BUTTON=1
 # Hover/selected effects on login elements: brighten the veil + an accent
 # border (inset box-shadow, no layout shift) with a smooth transition.
 # 1 = on, 0 = off.
@@ -159,6 +163,7 @@ OPTIONS:
       --user-transparent   fully transparent background for the user selector
       --no-user-hover-border  no animated accent border on the username at hover
       --show-not-listed    keep the "Not listed?" button visible
+      --show-submit-button keep the GNOME 51 submit arrow in the password field
       --no-element-effects do not add hover/selected accent effects
   -y, --yes                assume "yes" for package install prompts
       --picker NAME        file manager for interactive selection: yazi|ranger|none
@@ -521,6 +526,30 @@ EOF
   border: 0 !important;
   box-shadow: none !important;
 }
+EOF
+        fi
+        if [[ "$HIDE_SUBMIT_BUTTON" == "1" ]]; then
+            # GNOME 51+: the arrow lives in .login-dialog-default-button-well
+            # inside the entry area; on older Shells these selectors just
+            # match nothing.
+            cat >> "$CSS" <<EOF
+.login-dialog-button.next-button,
+.login-dialog-button.next-button:hover,
+.login-dialog-button.next-button:focus,
+.login-dialog-button.next-button:active {
+  opacity: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background-color: transparent !important;
+}
+.login-dialog-default-button-well:ltr { margin-right: 12px !important; }
+.login-dialog-default-button-well:rtl { margin-left: 12px !important; }
+.login-dialog-prompt-entry:ltr { padding-right: 12px !important; }
+.login-dialog-prompt-entry:rtl { padding-left: 12px !important; }
 EOF
         fi
         if [[ "$ELEMENT_EFFECTS" == "1" ]]; then
@@ -927,6 +956,7 @@ while [[ $# -gt 0 ]]; do
         --user-transparent)      USER_ITEM_TRANSPARENT=1;  GOT_CONFIG=1; shift ;;
         --no-user-hover-border)  USER_ITEM_HOVER_BORDER=0; GOT_CONFIG=1; shift ;;
         --show-not-listed)       HIDE_NOT_LISTED=0;        GOT_CONFIG=1; shift ;;
+        --show-submit-button)    HIDE_SUBMIT_BUTTON=0;     GOT_CONFIG=1; shift ;;
         --no-element-effects)    ELEMENT_EFFECTS=0;        GOT_CONFIG=1; shift ;;
         -y|--yes)          ASSUME_YES=1; shift ;;
         --no-picker)       USE_PICKER=0; shift ;;

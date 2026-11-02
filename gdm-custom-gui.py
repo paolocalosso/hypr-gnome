@@ -137,6 +137,11 @@ class Win(Adw.ApplicationWindow):
         self.not_listed_row = Adw.SwitchRow(title='Hide the "Not listed?" button', active=True)
         g3.add(self.not_listed_row)
 
+        self.submit_row = Adw.SwitchRow(
+            title="Hide the submit arrow in the password field",
+            subtitle="GNOME 51+, Enter still logs in", active=True)
+        g3.add(self.submit_row)
+
         self.effects_row = Adw.SwitchRow(
             title="Hover / selected accent effects", active=True)
         g3.add(self.effects_row)
@@ -228,7 +233,7 @@ class Win(Adw.ApplicationWindow):
         on = self.flatten_row.get_active()
         for row in (self.opacity_row, self.ring_row, self.radius_row,
                     self.user_transparent_row, self.user_hover_row,
-                    self.not_listed_row, self.effects_row):
+                    self.not_listed_row, self.submit_row, self.effects_row):
             row.set_sensitive(on)
 
     def _sync_accent(self, *_a):
@@ -355,6 +360,8 @@ class Win(Adw.ApplicationWindow):
             args += ["--no-user-hover-border"]
         if not self.not_listed_row.get_active():
             args += ["--show-not-listed"]
+        if not self.submit_row.get_active():
+            args += ["--show-submit-button"]
         if not self.effects_row.get_active():
             args += ["--no-element-effects"]
         return args
