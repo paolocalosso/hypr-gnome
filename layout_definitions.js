@@ -5,6 +5,7 @@ import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { DEFAULT_APP_DICTIONARY, DEFAULT_CATEGORY_MAP } from './defaults.js';
+import { getMaximizeFlags, maximizeWindow, unmaximizeWindow } from './meta_compat.js';
 
 export const Sections = {
     LEFT_HALF: 'left_half',
@@ -347,16 +348,16 @@ function _processWaylandQueue() {
     
     if (task.window && !task.window._omnipanel_is_dead) {
         try {
-            let isAlreadyMax = task.window.get_maximized() === Meta.MaximizeFlags.BOTH || task.window.get_maximized() === 3 || task.window.get_maximized() === true;
+            let isAlreadyMax = getMaximizeFlags(task.window) === Meta.MaximizeFlags.BOTH || getMaximizeFlags(task.window) === 3 || getMaximizeFlags(task.window) === true;
             
             if (task.isMax) {
                 if (task.logger) task.logger(`[WaylandQueue] Maximizing [${task.title}]`);
-                if (!isAlreadyMax) task.window.maximize(Meta.MaximizeFlags.BOTH);
+                if (!isAlreadyMax) maximizeWindow(task.window);
             } else {
                 if (task.logger) task.logger(`[WaylandQueue] Applying spanning geometry on [${task.title}] -> [X:${task.x} Y:${task.y} W:${task.w} H:${task.h}]`);
                 
-                if (isAlreadyMax || task.window.get_maximized() > 0) {
-                    task.window.unmaximize(Meta.MaximizeFlags.BOTH);
+                if (isAlreadyMax || getMaximizeFlags(task.window) > 0) {
+                    unmaximizeWindow(task.window);
                 }
                 
                 // CRITICAL FIX: user_op must be FALSE to force Wayland clients to accept the compositor's dimensions.
@@ -364,7 +365,7 @@ function _processWaylandQueue() {
                 
                 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
                     if (task.window && !task.window._omnipanel_is_dead) {
-                        if (task.window.get_maximized() > 0) task.window.unmaximize(Meta.MaximizeFlags.BOTH);
+                        if (getMaximizeFlags(task.window) > 0) unmaximizeWindow(task.window);
                         task.window.move_resize_frame(false, task.x, task.y, task.w, task.h);
                     }
                     return GLib.SOURCE_REMOVE;
@@ -372,7 +373,7 @@ function _processWaylandQueue() {
 
                 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
                     if (task.window && !task.window._omnipanel_is_dead) {
-                        if (task.window.get_maximized() > 0) task.window.unmaximize(Meta.MaximizeFlags.BOTH);
+                        if (getMaximizeFlags(task.window) > 0) unmaximizeWindow(task.window);
                         task.window.move_resize_frame(false, task.x, task.y, task.w, task.h);
                     }
                     return GLib.SOURCE_REMOVE;

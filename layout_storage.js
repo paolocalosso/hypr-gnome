@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { getSectionRect, identifySection, applyWindowTransform, calculateTitleSimilarity, isWindowValid, isWindowIgnored } from './layout_definitions.js';
+import { getMaximizeFlags, unmaximizeWindow } from './meta_compat.js';
 
 export class LayoutStorage {
     constructor(manager) {
@@ -285,7 +286,7 @@ export class LayoutStorage {
                         GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
                             try {
                                 if (isWindowValid(window)) {
-                                    if (window.get_maximized() > 0) window.unmaximize(Meta.MaximizeFlags.BOTH);
+                                    if (getMaximizeFlags(window) > 0) unmaximizeWindow(window);
                                     window.move_resize_frame(false, safeX, safeY, safeW, safeH);
                                 }
                             } catch {}

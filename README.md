@@ -74,6 +74,11 @@ property, deprecated since 48, so every `new St.BoxLayout({vertical: ...})`
 threw; `st_compat.js` provides `boxOrientation()`, which yields `orientation`
 on 48+ and `vertical` on 46/47, and the 14 call sites in `panel_mover.js`,
 `stack_manager.js`, `tiling_manager.js` and `zone_designer.js` spread it in.
+Mutter 51 also removed `Meta.Window.get_maximized()` (now
+`get_maximize_flags()`) and the flags argument of `maximize()`/`unmaximize()`
+(single axes go through `set_maximize_flags()`/`set_unmaximize_flags()`);
+`meta_compat.js` wraps both generations, and the call sites in
+`layout_definitions.js`, `layout_storage.js` and `tiling_manager.js` use it.
 `metadata.json` declares `"51"`. Signal-based event handlers
 (`button-press-event` and friends) are deprecated in 51 but still work, so they
 are left as they are for now.

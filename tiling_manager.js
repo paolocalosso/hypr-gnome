@@ -12,6 +12,7 @@ import { SnapEngine } from './snap_engine.js';
 import { StackManager } from './stack_manager.js';
 import { getSectionRect, fuzzyMatchAppToZone, applyWindowTransform, Sections, calculateTitleSimilarity, isWindowValid, isWindowIgnored } from './layout_definitions.js';
 import { boxOrientation } from './st_compat.js';
+import { getMaximizeFlags, unmaximizeWindow } from './meta_compat.js';
 
 export default class TilingManager {
     constructor(settings) {
@@ -487,8 +488,8 @@ export default class TilingManager {
                 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => {
                     if (isWindowValid(window)) {
                         let m = Main.layoutManager.monitors[window.get_monitor() || 0] || Main.layoutManager.monitors[0];
-                        if (window.get_maximized() > 0) {
-                            window.unmaximize(Meta.MaximizeFlags.BOTH);
+                        if (getMaximizeFlags(window) > 0) {
+                            unmaximizeWindow(window);
                         }
                         window.move_resize_frame(false, m.x + 100, m.y + 100, 800, 600);
                     }
