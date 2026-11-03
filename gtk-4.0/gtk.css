@@ -8780,3 +8780,17 @@ window headerbar windowcontrols:not(.empty).end:dir(ltr) {
   opacity: 0;
 }
 /* === UNITE FIX END === */
+
+/* === POPOVER BG FIX START === */
+/* Popover (es. avanzamento copia di Nautilus): la lista interna aveva uno
+   sfondo diverso da quello del popover; la rendiamo trasparente così il
+   popover ha un colore solo. */
+popover > contents scrolledwindow,
+popover > contents viewport,
+popover > contents list,
+popover > contents listview,
+popover > contents list > row,
+popover > contents listview > row {
+  background: transparent;
+}
+/* === POPOVER BG FIX END === */
