@@ -8794,3 +8794,18 @@ popover > contents listview > row {
   background: transparent;
 }
 /* === POPOVER BG FIX END === */
+
+/* === SETTINGS SEARCH DESC FIX START === */
+/* GNOME Settings, nei risultati di ricerca, mostra sotto ogni voce
+   un'etichetta dim-label con la descrizione del pannello: qui resta
+   invisibile ma occupa 2-3 righe e rende le righe molto alte (succede
+   anche con Adwaita, quindi non è il tema). La riduciamo a zero così la
+   riga torna alta come le altre. */
+list.navigation-sidebar > row > grid > label.dim-label {
+  font-size: 1px;
+  opacity: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+/* === SETTINGS SEARCH DESC FIX END === */
