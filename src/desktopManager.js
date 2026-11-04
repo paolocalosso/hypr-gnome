@@ -105,7 +105,7 @@ export class DesktopManager {
         this._connect(this._settings, 'changed', (_s, key) => {
             if (key === 'icon-size')
                 this._relayout();
-            else if (key !== 'special-positions')
+            else if (key !== 'special-positions' && key !== 'lock-positions')
                 this._scheduleReload();
         });
 
