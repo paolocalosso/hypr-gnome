@@ -1,0 +1,120 @@
+From ec9cce9dfffbac683eb648967db6f25ab8401d85 Mon Sep 17 00:00:00 2001
+From: Paolo Calosso <paolo@oprtorino.net>
+Date: Wed, 4 Nov 2026 19:47:59 +0100
+Subject: [PATCH] Fix dragging: never let an event handler exception fall
+ through to the grid
+
+On GNOME 51 the item press handler could throw while reading the
+double-click settings (Clutter.Settings.get_default()). A throwing signal
+handler returns EVENT_PROPAGATE, so the press reached the grid below and
+started a rubber band instead of a drag.
+
+- Read double-click time/distance with fallbacks (Clutter settings, then
+  org.gnome.desktop.peripherals.mouse and St.Settings drag threshold)
+- Wrap all item and grid event handlers: log the error and stop the event
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_014CdaCGQRu6tCg6Vimh5GGk
+---
+ src/desktopManager.js | 55 ++++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 46 insertions(+), 9 deletions(-)
+
+diff --git a/src/desktopManager.js b/src/desktopManager.js
+index 6390dc4..96884d9 100644
+--- a/src/desktopManager.js
++++ b/src/desktopManager.js
+@@ -26,6 +26,42 @@ function showInLabel(desktop) {
+     return (desktop ? _('Show Desktop in %s') : _('Show in %s')).replace('%s', name);
+ }
+ 
++/**
++ * Wrap an actor event handler: an exception would make the signal return
++ * EVENT_PROPAGATE, so the press would fall through to the grid below and
++ * start a rubber band instead of a drag. Log it and stop the event instead.
++ */
++function guarded(handler) {
++    return (_actor, event) => {
++        try {
++            return handler(event);
++        } catch (e) {
++            console.error(`[Shell Desktop Icons] ${e}\n${e.stack}`);
++            return Clutter.EVENT_STOP;
++        }
++    };
++}
++
++let mouseSettings = null;
++
++/** [time in ms, distance in px] for a double click. */
++function doubleClickLimits() {
++    // ClutterSettings is not exposed the same way in every Mutter release.
++    try {
++        const settings = Clutter.Settings.get_default();
++        if (settings && Number.isFinite(settings.double_click_time))
++            return [settings.double_click_time, settings.double_click_distance ?? DRAG_THRESHOLD];
++    } catch (e) {
++        // Fall back to the GNOME mouse setting below.
++    }
++    try {
++        mouseSettings ??= new Gio.Settings({schema_id: 'org.gnome.desktop.peripherals.mouse'});
++        return [mouseSettings.get_int('double-click'), St.Settings.get().drag_threshold];
++    } catch (e) {
++        return [400, DRAG_THRESHOLD];
++    }
++}
++
+ function terminalLabel() {
+     return FileOps.hasTabby() ? _('Open in Tabby') : _('Open in Terminal');
+ }
+@@ -135,9 +171,9 @@ export class DesktopManager {
+         this._grids = Main.layoutManager.monitors.map((_m, i) => {
+             const grid = new DesktopGrid(i);
+             this._bgGroup.add_child(grid.actor);
+-            grid.actor.connect('button-press-event', (_a, e) => this._onGridPress(grid, e));
+-            grid.actor.connect('motion-event', (_a, e) => this._onRubberMotion(grid, e));
+-            grid.actor.connect('button-release-event', (_a, e) => this._onRubberRelease(grid, e));
++            grid.actor.connect('button-press-event', guarded(e => this._onGridPress(grid, e)));
++            grid.actor.connect('motion-event', guarded(e => this._onRubberMotion(grid, e)));
++            grid.actor.connect('button-release-event', guarded(e => this._onRubberRelease(grid, e)));
+             return grid;
+         });
+         this._raise();
+@@ -486,9 +522,9 @@ export class DesktopManager {
+     // --------------------------------------------------------------- events
+ 
+     _connectItem(item) {
+-        item.actor.connect('button-press-event', (_a, e) => this._onItemPress(item, e));
+-        item.actor.connect('motion-event', (_a, e) => this._onItemMotion(item, e));
+-        item.actor.connect('button-release-event', (_a, e) => this._onItemRelease(item, e));
++        item.actor.connect('button-press-event', guarded(e => this._onItemPress(item, e)));
++        item.actor.connect('motion-event', guarded(e => this._onItemMotion(item, e)));
++        item.actor.connect('button-release-event', guarded(e => this._onItemRelease(item, e)));
+     }
+ 
+     _onItemPress(item, event) {
+@@ -536,11 +572,11 @@ export class DesktopManager {
+     _isDoubleClick(item, event) {
+         const time = event.get_time();
+         const [x, y] = event.get_coords();
+-        const settings = Clutter.Settings.get_default();
++        const [maxTime, maxDistance] = doubleClickLimits();
+         const last = this._lastClick;
+         const double = last && last.item === item &&
+-            time - last.time <= settings.double_click_time &&
+-            Math.hypot(x - last.x, y - last.y) <= Math.max(settings.double_click_distance, DRAG_THRESHOLD);
++            time - last.time <= maxTime &&
++            Math.hypot(x - last.x, y - last.y) <= Math.max(maxDistance, DRAG_THRESHOLD);
+         // A double click consumes the pair; a third press starts over.
+         this._lastClick = double ? null : {item, time, x, y};
+         return double;
+@@ -1016,6 +1052,7 @@ export class DesktopManager {
+ 
+     destroy() {
+         this._destroyed = true;
++        mouseSettings = null;
+         this._cancellable.cancel();
+         this._endPress();
+         this._endRubber();
+-- 
+2.43.0
+
