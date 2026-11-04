@@ -24,6 +24,9 @@ fi
 
 [[ -r "$SRC/metadata.json" ]] || { echo "missing $SRC/metadata.json" >&2; exit 1; }
 
+# Rebuild translations from po/ (the compiled .mo files are also shipped in src/locale).
+command -v python3 >/dev/null && python3 "$(dirname "$SRC")/tools/i18n.py" mo >/dev/null || true
+
 mkdir -p "$DEST"
 rsync -a --delete --exclude 'schemas/gschemas.compiled' "$SRC/" "$DEST/" 2>/dev/null ||
     { rm -rf "$DEST"; cp -a "$SRC" "$DEST"; }

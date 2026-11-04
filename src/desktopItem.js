@@ -6,6 +6,8 @@ import Gio from 'gi://Gio';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
+import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+
 export const Kind = Object.freeze({
     FILE: 'file',
     HOME: 'home',
@@ -90,9 +92,9 @@ export class DesktopItem {
     get displayName() {
         switch (this.kind) {
         case Kind.HOME:
-            return 'Home';
+            return _('Home');
         case Kind.TRASH:
-            return 'Trash';
+            return _('Trash');
         case Kind.MOUNT:
             return this.mount.get_name();
         }

@@ -9,12 +9,17 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import {gettext as _, ngettext} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {DesktopGrid} from './desktopGrid.js';
 import {DesktopItem, Kind} from './desktopItem.js';
 import {ConfirmDialog, NameDialog} from './dialogs.js';
 import * as FileOps from './fileOps.js';
 import {Thumbnailer} from './thumbnails.js';
+
+function terminalLabel() {
+    return FileOps.hasTabby() ? _('Open in Tabby') : _('Open in Terminal');
+}
 
 const POS_ATTR = 'metadata::shell-desktop-icons-position';
 const ATTRIBUTES = [
@@ -783,21 +788,21 @@ export class DesktopManager {
             if (this._destroyed)
                 return;
             this._openMenu(x, y, owner, menu => {
-                menu.addAction('New Folder…', () => this._newFolder(x, y));
-                const paste = menu.addAction('Paste', () => {
+                menu.addAction(_('New Folder…'), () => this._newFolder(x, y));
+                const paste = menu.addAction(_('Paste'), () => {
                     if (clip)
                         this._paste(clip, x, y);
                 });
                 paste.setSensitive(!!clip);
-                menu.addAction('Select All', () => this._select([...this._items.values()].filter(i => i.grid)));
+                menu.addAction(_('Select All'), () => this._select([...this._items.values()].filter(i => i.grid)));
                 menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-                menu.addAction('Arrange Icons', () => this._arrange());
-                menu.addAction('Show Desktop in Files', () => FileOps.showFolder(this._desktopDir));
-                menu.addAction('Open in Terminal', () => FileOps.openTerminal(this._desktopDir));
+                menu.addAction(_('Arrange Icons'), () => this._arrange());
+                menu.addAction(_('Show Desktop in Files'), () => FileOps.showFolder(this._desktopDir));
+                menu.addAction(terminalLabel(), () => FileOps.openTerminal(this._desktopDir));
                 menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-                menu.addSettingsAction('Change Background…', 'gnome-background-panel.desktop');
-                menu.addSettingsAction('Display Settings', 'gnome-display-panel.desktop');
-                menu.addAction('Desktop Icons Settings', () => this._extension.openPreferences());
+                menu.addSettingsAction(_('Change Background…'), 'gnome-background-panel.desktop');
+                menu.addSettingsAction(_('Display Settings'), 'gnome-display-panel.desktop');
+                menu.addAction(_('Desktop Icons Settings'), () => this._extension.openPreferences());
             });
         });
     }
@@ -812,26 +817,28 @@ export class DesktopManager {
         const single = items.length === 1 ? items[0] : null;
 
         this._openMenu(x, y, owner, menu => {
-            menu.addAction(items.length > 1 ? `Open ${items.length} Items` : 'Open',
+            menu.addAction(items.length > 1
+                ? ngettext('Open %d Item', 'Open %d Items', items.length).replace('%d', items.length)
+                : _('Open'),
                 () => this._openSelection());
 
             if (single?.kind === Kind.HOME) {
-                menu.addAction('Open in Terminal', () => FileOps.openTerminal(single.file));
-                menu.addAction('Properties', () => FileOps.showProperties([single.file]));
+                menu.addAction(terminalLabel(), () => FileOps.openTerminal(single.file));
+                menu.addAction(_('Properties'), () => FileOps.showProperties([single.file]));
                 return;
             }
             if (single?.kind === Kind.TRASH) {
                 const count = single.info?.get_attribute_uint32('trash::item-count') ?? 0;
-                const empty = menu.addAction('Empty Trash…', () => this._confirmEmptyTrash());
+                const empty = menu.addAction(_('Empty Trash…'), () => this._confirmEmptyTrash());
                 empty.setSensitive(count > 0);
                 return;
             }
             if (single?.kind === Kind.MOUNT) {
                 const mount = single.mount;
                 if (mount.can_eject())
-                    menu.addAction('Eject', () => this._unmount(mount, true));
+                    menu.addAction(_('Eject'), () => this._unmount(mount, true));
                 else if (mount.can_unmount())
-                    menu.addAction('Unmount', () => this._unmount(mount, false));
+                    menu.addAction(_('Unmount'), () => this._unmount(mount, false));
                 return;
             }
             if (!onlyFiles)
@@ -841,25 +848,25 @@ export class DesktopManager {
                 this._addOpenWith(menu, single);
             if (single?.isLauncher) {
                 const trusted = single.isTrustedLauncher;
-                menu.addAction(trusted ? 'Don’t Allow Launching' : 'Allow Launching',
+                menu.addAction(trusted ? _('Don’t Allow Launching') : _('Allow Launching'),
                     () => FileOps.allowLaunching(single.file, !trusted));
             }
 
             menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-            menu.addAction('Cut', () => this._toClipboard(files, true));
-            menu.addAction('Copy', () => this._toClipboard(files, false));
+            menu.addAction(_('Cut'), () => this._toClipboard(files, true));
+            menu.addAction(_('Copy'), () => this._toClipboard(files, false));
             if (single && single.info?.get_attribute_boolean('access::can-rename') !== false)
-                menu.addAction('Rename…', () => this._rename(single));
+                menu.addAction(_('Rename…'), () => this._rename(single));
 
             menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-            menu.addAction('Move to Trash', () => FileOps.trashFiles(files.map(i => i.file)));
-            menu.addAction('Delete Permanently…', () => this._confirmDelete(files));
+            menu.addAction(_('Move to Trash'), () => FileOps.trashFiles(files.map(i => i.file)));
+            menu.addAction(_('Delete Permanently…'), () => this._confirmDelete(files));
 
             menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
             if (single?.isDirectory)
-                menu.addAction('Open in Terminal', () => FileOps.openTerminal(single.file));
-            menu.addAction('Show in Files', () => FileOps.showInFiles(files.map(i => i.file)));
-            menu.addAction('Properties', () => FileOps.showProperties(files.map(i => i.file)));
+                menu.addAction(terminalLabel(), () => FileOps.openTerminal(single.file));
+            menu.addAction(_('Show in Files'), () => FileOps.showInFiles(files.map(i => i.file)));
+            menu.addAction(_('Properties'), () => FileOps.showProperties(files.map(i => i.file)));
         });
     }
 
@@ -870,7 +877,7 @@ export class DesktopManager {
         const apps = Gio.AppInfo.get_all_for_type(type).filter(a => a.should_show());
         if (apps.length === 0)
             return;
-        const sub = new PopupMenu.PopupSubMenuMenuItem('Open With');
+        const sub = new PopupMenu.PopupSubMenuMenuItem(_('Open With'));
         for (const app of apps)
             sub.menu.addAction(app.get_display_name(), () => FileOps.openWith(app, [item.file]));
         menu.addMenuItem(sub);
@@ -908,10 +915,10 @@ export class DesktopManager {
     }
 
     _newFolder(x, y) {
-        const initial = FileOps.uniqueChild(this._desktopDir, 'New Folder').get_basename();
+        const initial = FileOps.uniqueChild(this._desktopDir, _('New Folder')).get_basename();
         new NameDialog({
-            title: 'New Folder',
-            confirmLabel: 'Create',
+            title: _('New Folder'),
+            confirmLabel: _('Create'),
             initialName: initial,
             selectBaseName: false,
             allowUnchanged: true,
@@ -929,8 +936,8 @@ export class DesktopManager {
     _rename(item) {
         const initial = item.file.get_basename();
         new NameDialog({
-            title: item.isDirectory ? 'Rename Folder' : 'Rename File',
-            confirmLabel: 'Rename',
+            title: item.isDirectory ? _('Rename Folder') : _('Rename File'),
+            confirmLabel: _('Rename'),
             initialName: initial,
             selectBaseName: !item.isDirectory,
             exists: name => this._desktopDir.get_child(name).query_exists(null),
@@ -945,20 +952,22 @@ export class DesktopManager {
     }
 
     _confirmDelete(items) {
-        const what = items.length === 1 ? `“${items[0].displayName}”` : `${items.length} items`;
+        const what = items.length === 1
+            ? `“${items[0].displayName}”`
+            : ngettext('%d item', '%d items', items.length).replace('%d', items.length);
         new ConfirmDialog({
-            title: 'Delete Permanently?',
-            description: `${what} will be deleted permanently. This cannot be undone.`,
-            confirmLabel: 'Delete',
+            title: _('Delete Permanently?'),
+            description: _('%s will be deleted permanently. This cannot be undone.').replace('%s', what),
+            confirmLabel: _('Delete'),
             onConfirm: () => FileOps.deleteFiles(items.map(i => i.file)),
         }).open();
     }
 
     _confirmEmptyTrash() {
         new ConfirmDialog({
-            title: 'Empty Trash?',
-            description: 'All items in the Trash will be deleted permanently.',
-            confirmLabel: 'Empty Trash',
+            title: _('Empty Trash?'),
+            description: _('All items in the Trash will be deleted permanently.'),
+            confirmLabel: _('Empty Trash'),
             onConfirm: () => FileOps.emptyTrash(),
         }).open();
     }
@@ -971,7 +980,7 @@ export class DesktopManager {
                 else
                     m.unmount_with_operation_finish(res);
             } catch (e) {
-                Main.notifyError(eject ? 'Eject failed' : 'Unmount failed', e.message);
+                Main.notifyError(eject ? _('Eject failed') : _('Unmount failed'), e.message);
             }
         };
         if (eject)

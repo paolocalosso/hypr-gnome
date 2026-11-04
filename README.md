@@ -71,3 +71,19 @@ bash install.sh --uninstall
 | `src/dialogs.js` | name and confirmation dialogs |
 | `src/thumbnails.js` | thumbnail cache lookup and generation |
 | `src/prefs.js` | preferences window |
+
+## Terminal
+
+"Open in Tabby" is shown when Tabby is installed (`tabby` in `PATH` or
+`/opt/Tabby/tabby`) and runs `tabby open <folder>`. Without Tabby the entry is
+"Open in Terminal" and uses the first terminal found (xdg-terminal-exec,
+Ptyxis, Console, GNOME Terminal, kitty, x-terminal-emulator).
+
+## Translations
+
+Strings live in `po/` (Italian: `po/it.po`). After changing strings in the code:
+
+    python3 tools/i18n.py pot   # refresh po/shell-desktop-icons.pot
+    python3 tools/i18n.py mo    # compile po/*.po into src/locale/
+
+`install.sh` recompiles them automatically.

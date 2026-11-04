@@ -1,0 +1,243 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+#: src/desktopItem.js:95
+msgid "Home"
+msgstr ""
+
+#: src/desktopItem.js:97
+msgid "Trash"
+msgstr ""
+
+#: src/desktopManager.js:821
+msgid "Open %d Item"
+msgid_plural "Open %d Items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/desktopManager.js:957
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/desktopManager.js:21
+msgid "Open in Tabby"
+msgstr ""
+
+#: src/desktopManager.js:21
+msgid "Open in Terminal"
+msgstr ""
+
+#: src/desktopManager.js:791
+msgid "New Folder…"
+msgstr ""
+
+#: src/desktopManager.js:792
+msgid "Paste"
+msgstr ""
+
+#: src/desktopManager.js:797
+msgid "Select All"
+msgstr ""
+
+#: src/desktopManager.js:799
+msgid "Arrange Icons"
+msgstr ""
+
+#: src/desktopManager.js:800
+msgid "Show Desktop in Files"
+msgstr ""
+
+#: src/desktopManager.js:803
+msgid "Change Background…"
+msgstr ""
+
+#: src/desktopManager.js:804
+msgid "Display Settings"
+msgstr ""
+
+#: src/desktopManager.js:805
+msgid "Desktop Icons Settings"
+msgstr ""
+
+#: src/desktopManager.js:822
+msgid "Open"
+msgstr ""
+
+#: src/desktopManager.js:827
+msgid "Properties"
+msgstr ""
+
+#: src/desktopManager.js:832
+msgid "Empty Trash…"
+msgstr ""
+
+#: src/desktopManager.js:839
+msgid "Eject"
+msgstr ""
+
+#: src/desktopManager.js:841
+msgid "Unmount"
+msgstr ""
+
+#: src/desktopManager.js:851
+msgid "Don’t Allow Launching"
+msgstr ""
+
+#: src/desktopManager.js:851
+msgid "Allow Launching"
+msgstr ""
+
+#: src/desktopManager.js:856
+msgid "Cut"
+msgstr ""
+
+#: src/desktopManager.js:857
+msgid "Copy"
+msgstr ""
+
+#: src/desktopManager.js:859
+msgid "Rename…"
+msgstr ""
+
+#: src/desktopManager.js:862
+msgid "Move to Trash"
+msgstr ""
+
+#: src/desktopManager.js:863
+msgid "Delete Permanently…"
+msgstr ""
+
+#: src/desktopManager.js:868
+msgid "Show in Files"
+msgstr ""
+
+#: src/desktopManager.js:880
+msgid "Open With"
+msgstr ""
+
+#: src/desktopManager.js:918
+msgid "New Folder"
+msgstr ""
+
+#: src/desktopManager.js:921
+msgid "Create"
+msgstr ""
+
+#: src/desktopManager.js:939
+msgid "Rename Folder"
+msgstr ""
+
+#: src/desktopManager.js:939
+msgid "Rename File"
+msgstr ""
+
+#: src/desktopManager.js:940
+msgid "Rename"
+msgstr ""
+
+#: src/desktopManager.js:959
+msgid "Delete Permanently?"
+msgstr ""
+
+#: src/desktopManager.js:960
+msgid "%s will be deleted permanently. This cannot be undone."
+msgstr ""
+
+#: src/desktopManager.js:961
+msgid "Delete"
+msgstr ""
+
+#: src/desktopManager.js:968
+msgid "Empty Trash?"
+msgstr ""
+
+#: src/desktopManager.js:969
+msgid "All items in the Trash will be deleted permanently."
+msgstr ""
+
+#: src/desktopManager.js:970
+msgid "Empty Trash"
+msgstr ""
+
+#: src/desktopManager.js:983
+msgid "Eject failed"
+msgstr ""
+
+#: src/desktopManager.js:983
+msgid "Unmount failed"
+msgstr ""
+
+#: src/dialogs.js:49
+msgid "Cancel"
+msgstr ""
+
+#: src/dialogs.js:80
+msgid "Names cannot contain “/”."
+msgstr ""
+
+#: src/dialogs.js:82
+msgid "This name is not allowed."
+msgstr ""
+
+#: src/dialogs.js:85
+msgid "A file with this name already exists."
+msgstr ""
+
+#: src/prefs.js:9
+msgid "Small"
+msgstr ""
+
+#: src/prefs.js:9
+msgid "Standard"
+msgstr ""
+
+#: src/prefs.js:9
+msgid "Large"
+msgstr ""
+
+#: src/prefs.js:18
+msgid "Appearance"
+msgstr ""
+
+#: src/prefs.js:22
+msgid "Icon size"
+msgstr ""
+
+#: src/prefs.js:32
+msgid "Show on the desktop"
+msgstr ""
+
+#: src/prefs.js:35
+msgid "Home folder"
+msgstr ""
+
+#: src/prefs.js:37
+msgid "Mounted drives"
+msgstr ""
+
+#: src/prefs.js:37
+msgid "USB drives, network shares, FUSE mounts"
+msgstr ""
+
+#: src/prefs.js:38
+msgid "Hidden files"
+msgstr ""
+
+#: src/prefs.js:38
+msgid "Files starting with a dot and backup files"
+msgstr ""
+
+#: src/prefs.js:50
+msgid "Forget icon positions of Home, Trash and drives"
+msgstr ""
+
+#: src/prefs.js:51
+msgid "Files keep theirs: use “Arrange Icons” on the desktop to reset everything"
+msgstr ""
+
+#: src/prefs.js:53
+msgid "Reset"
+msgstr ""

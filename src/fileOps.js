@@ -261,6 +261,25 @@ export function moveInto(files, dir) {
     return pasteFiles(files.filter(f => !f.equal(dir)), dir, true);
 }
 
+// Tabby gets its own menu label; the rest are generic fallbacks.
+const TABBY_PATHS = ['tabby', '/opt/Tabby/tabby'];
+
+function tabbyPath() {
+    for (const p of TABBY_PATHS) {
+        const found = p.startsWith('/')
+            ? (GLib.file_test(p, GLib.FileTest.IS_EXECUTABLE) ? p : null)
+            : GLib.find_program_in_path(p);
+        if (found)
+            return found;
+    }
+    return null;
+}
+
+/** Whether the "Open in …" entry will launch Tabby. */
+export function hasTabby() {
+    return tabbyPath() !== null;
+}
+
 const TERMINALS = [
     ['xdg-terminal-exec'],
     ['ptyxis', '--new-window'],
@@ -274,6 +293,11 @@ export function openTerminal(dir) {
     const path = dir.get_path();
     if (!path)
         return;
+    const tabby = tabbyPath();
+    if (tabby) {
+        spawn([tabby, 'open', path], path);
+        return;
+    }
     for (const argv of TERMINALS) {
         if (GLib.find_program_in_path(argv[0])) {
             spawn(argv, path);

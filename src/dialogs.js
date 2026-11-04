@@ -8,6 +8,7 @@ import St from 'gi://St';
 import * as Dialog from 'resource:///org/gnome/shell/ui/dialog.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import * as ShellEntry from 'resource:///org/gnome/shell/ui/shellEntry.js';
+import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const INVALID_NAME = /[/\0]/;
 
@@ -134,8 +135,3 @@ class ConfirmDialog extends ModalDialog.ModalDialog {
     }
 });
 
-// Extensions get no global gettext by default in this code path; keep the
-// strings readable even without translations.
-function _(s) {
-    return s;
-}

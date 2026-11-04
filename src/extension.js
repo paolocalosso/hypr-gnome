@@ -12,6 +12,7 @@ import {DesktopManager} from './desktopManager.js';
 
 export default class ShellDesktopIcons extends Extension {
     enable() {
+        this.initTranslations();
         if (Main.layoutManager._startingUp) {
             this._startupId = Main.layoutManager.connect('startup-complete', () => {
                 Main.layoutManager.disconnect(this._startupId);
