@@ -480,23 +480,6 @@ export default class TilingManager {
         this._log(`[${winId}] 🪲 EXTREME DEBUG: NEW WINDOW DETECTED`);
         this._log(`[${winId}] 🪲 APP: ${wmClass} | TITLE: ${title}`);
         
-        try {
-            let rect = window.get_frame_rect();
-            this._log(`[${winId}] 🪲 INITIAL WAYLAND SPAWN GEOMETRY: X:${rect.x} Y:${rect.y} W:${rect.width} H:${rect.height}`);
-            if (rect.width < 100 || rect.height < 100) {
-                this._log(`[${winId}] 🚨 WAYLAND HEALER: Rescuing 0x0 window. Instantly applying safe float.`);
-                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => {
-                    if (isWindowValid(window)) {
-                        let m = Main.layoutManager.monitors[window.get_monitor() || 0] || Main.layoutManager.monitors[0];
-                        if (getMaximizeFlags(window) > 0) {
-                            unmaximizeWindow(window);
-                        }
-                        window.move_resize_frame(false, m.x + 100, m.y + 100, 800, 600);
-                    }
-                    return GLib.SOURCE_REMOVE;
-                });
-            }
-        } catch {}
 
         try {
             window._omnipanel_is_dead = false;
@@ -540,6 +523,35 @@ export default class TilingManager {
                 return;
             }
 
+        } catch {}
+
+        // Only rescue real top-level windows. On Wayland, popups such as GTK
+        // popovers and dropdown menus are often still 0x0 when window-created
+        // fires; resizing those to 800x600 is what made menus open huge. So
+        // this runs after the type/transient filters above, and the type is
+        // checked again when the timeout fires.
+        try {
+            let rect = window.get_frame_rect();
+            this._log(`[${winId}] 🪲 INITIAL WAYLAND SPAWN GEOMETRY: X:${rect.x} Y:${rect.y} W:${rect.width} H:${rect.height}`);
+            if (rect.width < 100 || rect.height < 100) {
+                this._log(`[${winId}] 🚨 WAYLAND HEALER: Rescuing 0x0 window. Instantly applying safe float.`);
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => {
+                    if (!isWindowValid(window) ||
+                        window.is_override_redirect() ||
+                        window.get_transient_for() !== null ||
+                        window.get_window_type() !== Meta.WindowType.NORMAL)
+                        return GLib.SOURCE_REMOVE;
+                    let r = window.get_frame_rect();
+                    if (r.width >= 100 && r.height >= 100)
+                        return GLib.SOURCE_REMOVE;
+                    let m = Main.layoutManager.monitors[window.get_monitor() || 0] || Main.layoutManager.monitors[0];
+                    if (getMaximizeFlags(window) > 0) {
+                        unmaximizeWindow(window);
+                    }
+                    window.move_resize_frame(false, m.x + 100, m.y + 100, 800, 600);
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
         } catch {}
 
         this._log(`[${winId}] >> Starting rapid DBus metadata polling (50ms intervals)...`);
