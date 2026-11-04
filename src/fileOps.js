@@ -309,13 +309,19 @@ export function openTerminal(dir) {
     logError('open terminal', 'no terminal emulator found');
 }
 
-// File managers known to implement org.freedesktop.FileManager1. With any
-// other default (e.g. Millnautilus) the D-Bus call would reach Nautilus or
-// nobody, so folders are opened with the default app instead.
+// org.freedesktop.FileManager1 is the only way to select a file or open a
+// Properties dialog, but the name may belong to a file manager other than
+// the user's default (Nautilus keeps it while running in the background).
+// So D-Bus is used only when the process owning the name is the default
+// app; otherwise folders are opened with the default app directly.
+const FM1_NAME = 'org.freedesktop.FileManager1';
+const FM1_PATH = '/org/freedesktop/FileManager1';
+
+// Default apps whose D-Bus service may be started on demand (name unowned).
 const FILEMANAGER1_APPS = new Set([
     'org.gnome.Nautilus.desktop', 'nautilus.desktop', 'nemo.desktop',
     'thunar.desktop', 'org.xfce.Thunar.desktop', 'caja.desktop',
-    'org.kde.dolphin.desktop',
+    'org.kde.dolphin.desktop', 'millnautilus.desktop', 'org.paolo.Millnautilus.desktop',
 ]);
 
 /** The user's default app for folders, or null. */
@@ -332,8 +338,74 @@ export function fileManagerName() {
     return defaultFileManager()?.get_display_name() ?? null;
 }
 
-function usesFileManager1(app) {
-    return !app || FILEMANAGER1_APPS.has(app.get_id());
+function busCall(method, params, type, callback) {
+    Gio.DBus.session.call('org.freedesktop.DBus', '/org/freedesktop/DBus',
+        'org.freedesktop.DBus', method, params, new GLib.VariantType(type),
+        Gio.DBusCallFlags.NONE, 2000, null, (conn, res) => {
+            let value = null;
+            try {
+                value = conn.call_finish(res).deepUnpack()[0];
+            } catch (e) {
+                value = null;
+            }
+            callback(value);
+        });
+}
+
+// Program names in a command line, without field codes and options:
+// "python3 /x/millnautilus.py %U" -> ["python3", "millnautilus.py"].
+function programTokens(argv) {
+    return argv.filter(a => a && !a.startsWith('-') && !a.startsWith('%'))
+        .map(a => GLib.path_get_basename(a));
+}
+
+/** Calls back with true when FileManager1 calls will reach the default app. */
+function fm1ReachesDefault(app, callback) {
+    if (!app) {
+        callback(true);
+        return;
+    }
+    busCall('GetNameOwner', new GLib.Variant('(s)', [FM1_NAME]), '(s)', owner => {
+        if (!owner) {
+            // Nobody owns it yet: D-Bus activation will start a service.
+            callback(FILEMANAGER1_APPS.has(app.get_id()));
+            return;
+        }
+        busCall('GetConnectionUnixProcessID', new GLib.Variant('(s)', [owner]), '(u)', pid => {
+            if (!pid) {
+                callback(false);
+                return;
+            }
+            Gio.File.new_for_path(`/proc/${pid}/cmdline`).load_contents_async(null, (f, res) => {
+                let ownerArgv = [];
+                try {
+                    const [, bytes] = f.load_contents_finish(res);
+                    ownerArgv = new TextDecoder().decode(bytes).split('\0');
+                } catch (e) {
+                    callback(false);
+                    return;
+                }
+                let appArgv = [];
+                try {
+                    appArgv = GLib.shell_parse_argv(app.get_commandline() ?? '')[1];
+                } catch (e) {
+                    appArgv = [];
+                }
+                const have = new Set(programTokens(ownerArgv));
+                const want = programTokens(appArgv);
+                callback(want.length > 0 && want.every(t => have.has(t)));
+            });
+        });
+    });
+}
+
+// An activation token lets the file manager raise its window on Wayland.
+function startupId(app) {
+    try {
+        return launchContext().get_startup_notify_id(app, []) ?? '';
+    } catch (e) {
+        return '';
+    }
 }
 
 function launchFolders(app, dirs) {
@@ -348,9 +420,9 @@ function launchFolders(app, dirs) {
     }
 }
 
-function fileManagerCall(method, uris, onError = null) {
-    Gio.DBus.session.call('org.freedesktop.FileManager1', '/org/freedesktop/FileManager1',
-        'org.freedesktop.FileManager1', method, new GLib.Variant('(ass)', [uris, '']),
+function fileManagerCall(method, uris, app, onError = null) {
+    Gio.DBus.session.call(FM1_NAME, FM1_PATH, FM1_NAME, method,
+        new GLib.Variant('(ass)', [uris, startupId(app)]),
         null, Gio.DBusCallFlags.NONE, -1, null, (conn, res) => {
             try {
                 conn.call_finish(res);
@@ -361,29 +433,31 @@ function fileManagerCall(method, uris, onError = null) {
         });
 }
 
-/** Show files in the file manager (selected, where supported). */
+/** Show files in the file manager, selected when it supports FileManager1. */
 export function showInFiles(files) {
     const app = defaultFileManager();
     const parents = files.map(f => f.get_parent()).filter(d => d);
-    if (!usesFileManager1(app)) {
-        launchFolders(app, parents);
-        return;
-    }
-    fileManagerCall('ShowItems', files.map(f => f.get_uri()), () => launchFolders(app, parents));
+    fm1ReachesDefault(app, ok => {
+        if (ok)
+            fileManagerCall('ShowItems', files.map(f => f.get_uri()), app, () => launchFolders(app, parents));
+        else
+            launchFolders(app, parents);
+    });
 }
 
 export function showFolder(dir) {
     const app = defaultFileManager();
-    if (!usesFileManager1(app)) {
-        launchFolders(app, [dir]);
-        return;
-    }
-    fileManagerCall('ShowFolders', [dir.get_uri()], () => launchFolders(app, [dir]));
+    fm1ReachesDefault(app, ok => {
+        if (ok)
+            fileManagerCall('ShowFolders', [dir.get_uri()], app, () => launchFolders(app, [dir]));
+        else
+            launchFolders(app, [dir]);
+    });
 }
 
-/** Properties dialog: only FileManager1 offers one, so this needs Nautilus or similar. */
+/** Properties dialog: only FileManager1 offers one. */
 export function showProperties(files) {
-    fileManagerCall('ShowItemProperties', files.map(f => f.get_uri()));
+    fileManagerCall('ShowItemProperties', files.map(f => f.get_uri()), defaultFileManager());
 }
 
 function spawn(argv, cwd = null) {

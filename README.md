@@ -12,6 +12,10 @@ Here the icons are Clutter actors in the Shell's background group, between
 the wallpaper and the windows. There is no window to exclude anywhere, and the
 menus are the same popup menus as the top bar's.
 
+| Desktop menu | File menu | Drive menu |
+|---|---|---|
+| ![Desktop context menu](screenshots/1.png) | ![File context menu](screenshots/2.png) | ![Drive context menu](screenshots/3.png) |
+
 ## What it does
 
 - Files and folders of `~/Desktop` (XDG desktop folder), kept up to date with
@@ -112,11 +116,17 @@ Ptyxis, Console, GNOME Terminal, kitty, x-terminal-emulator).
 ## File manager
 
 “Show Desktop in …” and “Show in …” use the default app for folders
-(`xdg-mime query default inode/directory`) and show its name. Nautilus,
-Nemo, Thunar, Caja and Dolphin are asked through the
-`org.freedesktop.FileManager1` D-Bus interface, so “Show in” selects the
-file; any other file manager (e.g. Millnautilus) opens the containing
-folder. “Properties” needs a file manager that implements FileManager1.
+(`xdg-mime query default inode/directory`) and show its name.
+
+They go through the `org.freedesktop.FileManager1` D-Bus interface (which
+selects the file and raises the window) only when the process owning that
+name is the default file manager — Nautilus often keeps the name while
+running in the background, even when it is not the default. Otherwise the
+folder is opened with the default app. “Properties” always uses
+FileManager1.
+
+Known to implement FileManager1: Nautilus, Nemo, Thunar, Caja, Dolphin,
+[Millnautilus](https://github.com/paolocalosso/millnautilus).
 
 ## Translations
 
