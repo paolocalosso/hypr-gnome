@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 2026 Paolo Calosso
 // Owns the desktop: one grid per monitor, the items (files in ~/Desktop plus
 // Home, Trash and mounted drives), selection, dragging, rubber-band
 // selection and the context menus.
@@ -16,6 +18,13 @@ import {DesktopItem, Kind} from './desktopItem.js';
 import {ConfirmDialog, NameDialog} from './dialogs.js';
 import * as FileOps from './fileOps.js';
 import {Thumbnailer} from './thumbnails.js';
+
+function showInLabel(desktop) {
+    const name = FileOps.fileManagerName();
+    if (!name)
+        return desktop ? _('Show Desktop in Files') : _('Show in Files');
+    return (desktop ? _('Show Desktop in %s') : _('Show in %s')).replace('%s', name);
+}
 
 function terminalLabel() {
     return FileOps.hasTabby() ? _('Open in Tabby') : _('Open in Terminal');
@@ -765,13 +774,15 @@ export class DesktopManager {
                 return;
             // Destroy after the close animation and after any activated
             // item's callback has run.
-            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            const id = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._sources.delete(id);
                 manager.removeMenu(menu);
                 menu.destroy();
                 if (this._menu?.menu === menu)
                     this._menu = null;
                 return GLib.SOURCE_REMOVE;
             });
+            this._sources.add(id);
         });
         this._menu = {menu, manager};
         Main.layoutManager.setDummyCursorGeometry(x, y, 0, 0);
@@ -797,7 +808,7 @@ export class DesktopManager {
                 menu.addAction(_('Select All'), () => this._select([...this._items.values()].filter(i => i.grid)));
                 menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
                 menu.addAction(_('Arrange Icons'), () => this._arrange());
-                menu.addAction(_('Show Desktop in Files'), () => FileOps.showFolder(this._desktopDir));
+                menu.addAction(showInLabel(true), () => FileOps.showFolder(this._desktopDir));
                 menu.addAction(terminalLabel(), () => FileOps.openTerminal(this._desktopDir));
                 menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
                 menu.addSettingsAction(_('Change Background…'), 'gnome-background-panel.desktop');
@@ -865,7 +876,7 @@ export class DesktopManager {
             menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
             if (single?.isDirectory)
                 menu.addAction(terminalLabel(), () => FileOps.openTerminal(single.file));
-            menu.addAction(_('Show in Files'), () => FileOps.showInFiles(files.map(i => i.file)));
+            menu.addAction(showInLabel(false), () => FileOps.showInFiles(files.map(i => i.file)));
             menu.addAction(_('Properties'), () => FileOps.showProperties(files.map(i => i.file)));
         });
     }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 2026 Paolo Calosso
 // Shell modal dialogs: ask for a name (rename, new folder) and confirm a
 // destructive action (delete permanently, empty trash).
 

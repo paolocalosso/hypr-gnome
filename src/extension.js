@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 2026 Paolo Calosso
 // Shell Desktop Icons — desktop icons drawn by GNOME Shell itself.
 //
 // Unlike DING, nothing here is a window: the icons are Clutter actors in the

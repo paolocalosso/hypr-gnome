@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 2026 Paolo Calosso
 // File operations used by the desktop: open, open with, trash, delete,
 // rename, new folder, clipboard, terminal, file manager integration.
 //
@@ -307,7 +309,46 @@ export function openTerminal(dir) {
     logError('open terminal', 'no terminal emulator found');
 }
 
-function fileManagerCall(method, uris) {
+// File managers known to implement org.freedesktop.FileManager1. With any
+// other default (e.g. Millnautilus) the D-Bus call would reach Nautilus or
+// nobody, so folders are opened with the default app instead.
+const FILEMANAGER1_APPS = new Set([
+    'org.gnome.Nautilus.desktop', 'nautilus.desktop', 'nemo.desktop',
+    'thunar.desktop', 'org.xfce.Thunar.desktop', 'caja.desktop',
+    'org.kde.dolphin.desktop',
+]);
+
+/** The user's default app for folders, or null. */
+export function defaultFileManager() {
+    try {
+        return Gio.AppInfo.get_default_for_type('inode/directory', false);
+    } catch (e) {
+        return null;
+    }
+}
+
+/** Display name for "Show in …" menu entries. */
+export function fileManagerName() {
+    return defaultFileManager()?.get_display_name() ?? null;
+}
+
+function usesFileManager1(app) {
+    return !app || FILEMANAGER1_APPS.has(app.get_id());
+}
+
+function launchFolders(app, dirs) {
+    const uris = [...new Set(dirs.map(d => d.get_uri()))];
+    try {
+        if (app)
+            app.launch_uris(uris, launchContext());
+        else
+            uris.forEach(u => Gio.AppInfo.launch_default_for_uri(u, launchContext()));
+    } catch (e) {
+        logError('open folder', e);
+    }
+}
+
+function fileManagerCall(method, uris, onError = null) {
     Gio.DBus.session.call('org.freedesktop.FileManager1', '/org/freedesktop/FileManager1',
         'org.freedesktop.FileManager1', method, new GLib.Variant('(ass)', [uris, '']),
         null, Gio.DBusCallFlags.NONE, -1, null, (conn, res) => {
@@ -315,18 +356,32 @@ function fileManagerCall(method, uris) {
                 conn.call_finish(res);
             } catch (e) {
                 logError(method, e);
+                onError?.();
             }
         });
 }
 
+/** Show files in the file manager (selected, where supported). */
 export function showInFiles(files) {
-    fileManagerCall('ShowItems', files.map(f => f.get_uri()));
+    const app = defaultFileManager();
+    const parents = files.map(f => f.get_parent()).filter(d => d);
+    if (!usesFileManager1(app)) {
+        launchFolders(app, parents);
+        return;
+    }
+    fileManagerCall('ShowItems', files.map(f => f.get_uri()), () => launchFolders(app, parents));
 }
 
 export function showFolder(dir) {
-    fileManagerCall('ShowFolders', [dir.get_uri()]);
+    const app = defaultFileManager();
+    if (!usesFileManager1(app)) {
+        launchFolders(app, [dir]);
+        return;
+    }
+    fileManagerCall('ShowFolders', [dir.get_uri()], () => launchFolders(app, [dir]));
 }
 
+/** Properties dialog: only FileManager1 offers one, so this needs Nautilus or similar. */
 export function showProperties(files) {
     fileManagerCall('ShowItemProperties', files.map(f => f.get_uri()));
 }

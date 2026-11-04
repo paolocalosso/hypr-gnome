@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Paolo Calosso
 """Minimal gettext tooling (no gettext package needed).
 
     python3 tools/i18n.py pot   regenerate po/shell-desktop-icons.pot from src/*.js

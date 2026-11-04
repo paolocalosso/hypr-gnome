@@ -27,13 +27,16 @@ menus are the same popup menus as the top bar's.
   Positions are saved in the files' GIO metadata, so they survive renames.
 - Context menus:
   - desktop: New Folder, Paste, Select All, Arrange Icons, Show Desktop in
-    Files, Open in Terminal, Change Background, Display Settings, settings;
+    Files, Open in Tabby / Open in Terminal, Change Background, Display
+    Settings, settings;
   - files: Open, Open With, Allow Launching, Cut, Copy, Rename, Move to Trash,
-    Delete Permanently, Open in Terminal, Show in Files, Properties;
+    Delete Permanently, Open in Tabby / Open in Terminal, Show in Files,
+    Properties;
   - Trash: Empty Trash; drives: Eject/Unmount.
 - Cut/Copy/Paste use the same clipboard format as Nautilus, so they work
   between the desktop and the file manager in both directions.
 - One grid per monitor, laid over the work area (top bar and docks excluded).
+- Translated into Italian; more languages welcome (see Translations).
 
 ## What it does not do (by design)
 
@@ -43,21 +46,45 @@ menus are the same popup menus as the top bar's.
 - Keyboard navigation and shortcuts on the desktop (nothing on the desktop
   has keyboard focus while a window is focused).
 
+## Requirements
+
+- GNOME Shell 49, 50 or 51.
+- Optional, for thumbnails: the GnomeDesktop 4.0 typelib
+  (`gir1.2-gnomedesktop-4.0` on Debian/Ubuntu, `gnome-desktop4` on Fedora).
+  Without it the icons still work, with generic file icons.
+- Do not run it together with another desktop icons extension (DING,
+  Desktop Icons NG, Gtk4 Desktop Icons NG): both would draw every icon.
+
 ## Install
 
+From [extensions.gnome.org](https://extensions.gnome.org) — search for
+“Shell Desktop Icons” — or from source:
+
 ```
+git clone https://github.com/paolocalosso/shell-desktop-icons.git
+cd shell-desktop-icons
 bash install.sh
 ```
 
-It copies `src/` to `~/.local/share/gnome-shell/extensions/shell-desktop-icons@oprtorino.net`,
-compiles the schema and offers to disable Ubuntu's DING (two desktop icon
-extensions would draw every icon twice). Log out and back in afterwards.
+`install.sh` copies `src/` to `~/.local/share/gnome-shell/extensions/shell-desktop-icons@oprtorino.net`,
+compiles the schema and translations, and offers to disable Ubuntu's DING.
+Log out and back in afterwards (GNOME Shell on Wayland cannot reload an
+extension's code in a running session).
 
-Back to DING:
+Uninstall and go back to DING:
 
 ```
 bash install.sh --uninstall
 ```
+
+## Build the extensions.gnome.org package
+
+```
+python3 tools/pack.py
+```
+
+writes `dist/shell-desktop-icons@oprtorino.net.shell-extension.zip`, ready to
+upload or to install with `gnome-extensions install --force <zip>`.
 
 ## Layout
 
@@ -71,6 +98,9 @@ bash install.sh --uninstall
 | `src/dialogs.js` | name and confirmation dialogs |
 | `src/thumbnails.js` | thumbnail cache lookup and generation |
 | `src/prefs.js` | preferences window |
+| `po/` | translations |
+| `tools/i18n.py` | string extraction and `.mo` compilation (no gettext needed) |
+| `tools/pack.py` | builds the extensions.gnome.org zip |
 
 ## Terminal
 
@@ -79,11 +109,28 @@ bash install.sh --uninstall
 "Open in Terminal" and uses the first terminal found (xdg-terminal-exec,
 Ptyxis, Console, GNOME Terminal, kitty, x-terminal-emulator).
 
+## File manager
+
+“Show Desktop in …” and “Show in …” use the default app for folders
+(`xdg-mime query default inode/directory`) and show its name. Nautilus,
+Nemo, Thunar, Caja and Dolphin are asked through the
+`org.freedesktop.FileManager1` D-Bus interface, so “Show in” selects the
+file; any other file manager (e.g. Millnautilus) opens the containing
+folder. “Properties” needs a file manager that implements FileManager1.
+
 ## Translations
 
-Strings live in `po/` (Italian: `po/it.po`). After changing strings in the code:
+Strings live in `po/`. To add a language, copy `po/shell-desktop-icons.pot`
+to `po/<lang>.po` (e.g. `po/de.po`), fill in the `msgstr` lines (any PO
+editor works, e.g. Poedit or GNOME Translation Editor) and open a pull
+request. After changing strings in the code:
 
     python3 tools/i18n.py pot   # refresh po/shell-desktop-icons.pot
     python3 tools/i18n.py mo    # compile po/*.po into src/locale/
 
 `install.sh` recompiles them automatically.
+
+## License
+
+GPL-2.0-or-later, see [LICENSE](LICENSE). © 2026 Paolo Calosso,
+[OPR Torino](https://oprtorino.net).

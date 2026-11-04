@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 2026 Paolo Calosso
 // Thumbnail lookup and generation through GnomeDesktop's thumbnail factory
 // (the same cache Nautilus uses, ~/.cache/thumbnails). Generation runs the
 // external thumbnailers asynchronously, one file at a time, so the Shell
@@ -8,7 +10,7 @@ import GLib from 'gi://GLib';
 
 let GnomeDesktop = null;
 try {
-    GnomeDesktop = (await import('gi://GnomeDesktop')).default;
+    GnomeDesktop = (await import('gi://GnomeDesktop?version=4.0')).default;
 } catch (e) {
     console.warn(`[Shell Desktop Icons] thumbnails disabled: ${e.message}`);
 }
@@ -19,6 +21,7 @@ export class Thumbnailer {
         this._queue = [];
         this._busy = false;
         this._destroyed = false;
+        this._idleId = 0;
         try {
             if (GnomeDesktop?.DesktopThumbnailFactory) {
                 this._factory = GnomeDesktop.DesktopThumbnailFactory.new(
@@ -72,7 +75,10 @@ export class Thumbnailer {
         const finish = () => {
             this._busy = false;
             // Let the main loop breathe between thumbnails.
-            GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            if (this._destroyed)
+                return;
+            this._idleId = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+                this._idleId = 0;
                 this._next();
                 return GLib.SOURCE_REMOVE;
             });
@@ -115,5 +121,10 @@ export class Thumbnailer {
     destroy() {
         this._destroyed = true;
         this._queue = [];
+        if (this._idleId) {
+            GLib.source_remove(this._idleId);
+            this._idleId = 0;
+        }
+        this._factory = null;
     }
 }

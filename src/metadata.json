@@ -5,6 +5,6 @@
     "shell-version": ["49", "50", "51"],
     "settings-schema": "org.gnome.shell.extensions.shell-desktop-icons",
     "url": "https://github.com/paolocalosso/shell-desktop-icons",
-    "version": 1,
-    "gettext-domain": "shell-desktop-icons@oprtorino.net"
+    "gettext-domain": "shell-desktop-icons@oprtorino.net",
+    "version-name": "1.0"
 }

@@ -247,3 +247,8 @@ msgstr "I file mantengono la propria: usa «Disponi icone» sulla scrivania per 
 msgid "Reset"
 msgstr "Ripristina"
 
+msgid "Show Desktop in %s"
+msgstr "Mostra la scrivania in %s"
+
+msgid "Show in %s"
+msgstr "Mostra in %s"

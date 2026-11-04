@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 2026 Paolo Calosso
 // The icon grid of one monitor: a transparent, reactive actor covering the
 // monitor inside the Shell's background group (above the wallpaper, below
 // every window), with a cell grid laid over the monitor's work area.

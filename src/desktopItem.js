@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 2026 Paolo Calosso
 // One icon on the desktop: a file or folder in ~/Desktop, or one of the
 // special entries (Home, Trash, a mounted drive).
 
