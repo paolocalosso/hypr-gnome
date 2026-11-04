@@ -252,3 +252,18 @@ msgstr "Mostra la scrivania in %s"
 
 msgid "Show in %s"
 msgstr "Mostra in %s"
+
+msgid "Unlock Icon Positions"
+msgstr "Sblocca posizione icone"
+
+msgid "Lock Icon Positions"
+msgstr "Blocca posizione icone"
+
+msgid "Icon positions"
+msgstr "Posizione delle icone"
+
+msgid "Lock icon positions"
+msgstr "Blocca la posizione delle icone"
+
+msgid "Icons can still be dropped onto folders, drives and the Trash"
+msgstr "Le icone si possono comunque trascinare su cartelle, unità e Cestino"

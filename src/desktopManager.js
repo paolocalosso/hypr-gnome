@@ -633,6 +633,15 @@ export class DesktopManager {
                     this._placeItems([moving.item]);
             }
             this._dropOnto(target, press.moving.map(m => m.item));
+        } else if (this._settings.get_boolean('lock-positions')) {
+            // Locked: only drops onto folders, drives and the Trash count.
+            for (const moving of press.moving) {
+                const cell = moving.grid.nearestFree(...moving.cell);
+                if (cell)
+                    this._put(moving.item, moving.grid, cell);
+                else
+                    this._placeItems([moving.item]);
+            }
         } else {
             const [, cellWidth, cellHeight] = this._sizes();
             for (const moving of press.moving) {
@@ -807,7 +816,10 @@ export class DesktopManager {
                 paste.setSensitive(!!clip);
                 menu.addAction(_('Select All'), () => this._select([...this._items.values()].filter(i => i.grid)));
                 menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-                menu.addAction(_('Arrange Icons'), () => this._arrange());
+                const locked = this._settings.get_boolean('lock-positions');
+                menu.addAction(_('Arrange Icons'), () => this._arrange()).setSensitive(!locked);
+                menu.addAction(locked ? _('Unlock Icon Positions') : _('Lock Icon Positions'),
+                    () => this._settings.set_boolean('lock-positions', !locked));
                 menu.addAction(showInLabel(true), () => FileOps.showFolder(this._desktopDir));
                 menu.addAction(terminalLabel(), () => FileOps.openTerminal(this._desktopDir));
                 menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());

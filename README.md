@@ -29,8 +29,11 @@ menus are the same popup menus as the top bar's.
 - Drag icons to move them (also across monitors); drop onto a folder or Home
   to move files there, onto a drive to copy, onto the Trash to trash them.
   Positions are saved in the files' GIO metadata, so they survive renames.
+- Lock Icon Positions (desktop menu or settings): icons stay where they are;
+  dropping onto a folder, drive or the Trash still works.
 - Context menus:
-  - desktop: New Folder, Paste, Select All, Arrange Icons, Show Desktop in
+  - desktop: New Folder, Paste, Select All, Arrange Icons, Lock/Unlock Icon
+    Positions, Show Desktop in
     Files, Open in Tabby / Open in Terminal, Change Background, Display
     Settings, settings;
   - files: Open, Open With, Allow Launching, Cut, Copy, Rename, Move to Trash,

@@ -28,6 +28,11 @@
       <default>false</default>
       <summary>Show hidden and backup files</summary>
     </key>
+    <key name="lock-positions" type="b">
+      <default>false</default>
+      <summary>Lock icon positions</summary>
+      <description>When set, icons can still be dropped onto folders, drives and the Trash, but not moved elsewhere on the desktop.</description>
+    </key>
     <key name="special-positions" type="s">
       <default>'{}'</default>
       <summary>Saved positions of Home, Trash and drives (JSON: id → [x, y])</summary>

@@ -10,13 +10,13 @@ msgstr ""
 msgid "Trash"
 msgstr ""
 
-#: src/desktopManager.js:832
+#: src/desktopManager.js:844
 msgid "Open %d Item"
 msgid_plural "Open %d Items"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/desktopManager.js:968
+#: src/desktopManager.js:980
 msgid "%d item"
 msgid_plural "%d items"
 msgstr[0] ""
@@ -46,135 +46,143 @@ msgstr ""
 msgid "Open in Terminal"
 msgstr ""
 
-#: src/desktopManager.js:802
+#: src/desktopManager.js:811
 msgid "New Folder…"
 msgstr ""
 
-#: src/desktopManager.js:803
+#: src/desktopManager.js:812
 msgid "Paste"
 msgstr ""
 
-#: src/desktopManager.js:808
+#: src/desktopManager.js:817
 msgid "Select All"
 msgstr ""
 
-#: src/desktopManager.js:810
+#: src/desktopManager.js:820
 msgid "Arrange Icons"
 msgstr ""
 
-#: src/desktopManager.js:814
+#: src/desktopManager.js:821
+msgid "Unlock Icon Positions"
+msgstr ""
+
+#: src/desktopManager.js:821
+msgid "Lock Icon Positions"
+msgstr ""
+
+#: src/desktopManager.js:826
 msgid "Change Background…"
 msgstr ""
 
-#: src/desktopManager.js:815
+#: src/desktopManager.js:827
 msgid "Display Settings"
 msgstr ""
 
-#: src/desktopManager.js:816
+#: src/desktopManager.js:828
 msgid "Desktop Icons Settings"
 msgstr ""
 
-#: src/desktopManager.js:833
+#: src/desktopManager.js:845
 msgid "Open"
 msgstr ""
 
-#: src/desktopManager.js:838
+#: src/desktopManager.js:850
 msgid "Properties"
 msgstr ""
 
-#: src/desktopManager.js:843
+#: src/desktopManager.js:855
 msgid "Empty Trash…"
 msgstr ""
 
-#: src/desktopManager.js:850
+#: src/desktopManager.js:862
 msgid "Eject"
 msgstr ""
 
-#: src/desktopManager.js:852
+#: src/desktopManager.js:864
 msgid "Unmount"
 msgstr ""
 
-#: src/desktopManager.js:862
+#: src/desktopManager.js:874
 msgid "Don’t Allow Launching"
 msgstr ""
 
-#: src/desktopManager.js:862
+#: src/desktopManager.js:874
 msgid "Allow Launching"
 msgstr ""
 
-#: src/desktopManager.js:867
+#: src/desktopManager.js:879
 msgid "Cut"
 msgstr ""
 
-#: src/desktopManager.js:868
+#: src/desktopManager.js:880
 msgid "Copy"
 msgstr ""
 
-#: src/desktopManager.js:870
+#: src/desktopManager.js:882
 msgid "Rename…"
 msgstr ""
 
-#: src/desktopManager.js:873
+#: src/desktopManager.js:885
 msgid "Move to Trash"
 msgstr ""
 
-#: src/desktopManager.js:874
+#: src/desktopManager.js:886
 msgid "Delete Permanently…"
 msgstr ""
 
-#: src/desktopManager.js:891
+#: src/desktopManager.js:903
 msgid "Open With"
 msgstr ""
 
-#: src/desktopManager.js:929
+#: src/desktopManager.js:941
 msgid "New Folder"
 msgstr ""
 
-#: src/desktopManager.js:932
+#: src/desktopManager.js:944
 msgid "Create"
 msgstr ""
 
-#: src/desktopManager.js:950
+#: src/desktopManager.js:962
 msgid "Rename Folder"
 msgstr ""
 
-#: src/desktopManager.js:950
+#: src/desktopManager.js:962
 msgid "Rename File"
 msgstr ""
 
-#: src/desktopManager.js:951
+#: src/desktopManager.js:963
 msgid "Rename"
 msgstr ""
 
-#: src/desktopManager.js:970
+#: src/desktopManager.js:982
 msgid "Delete Permanently?"
 msgstr ""
 
-#: src/desktopManager.js:971
+#: src/desktopManager.js:983
 msgid "%s will be deleted permanently. This cannot be undone."
 msgstr ""
 
-#: src/desktopManager.js:972
+#: src/desktopManager.js:984
 msgid "Delete"
 msgstr ""
 
-#: src/desktopManager.js:979
+#: src/desktopManager.js:991
 msgid "Empty Trash?"
 msgstr ""
 
-#: src/desktopManager.js:980
+#: src/desktopManager.js:992
 msgid "All items in the Trash will be deleted permanently."
 msgstr ""
 
-#: src/desktopManager.js:981
+#: src/desktopManager.js:993
 msgid "Empty Trash"
 msgstr ""
 
-#: src/desktopManager.js:994
+#: src/desktopManager.js:1006
 msgid "Eject failed"
 msgstr ""
 
-#: src/desktopManager.js:994
+#: src/desktopManager.js:1006
 msgid "Unmount failed"
 msgstr ""
 
@@ -238,14 +246,26 @@ msgstr ""
 msgid "Files starting with a dot and backup files"
 msgstr ""
 
+#: src/prefs.js:49
+msgid "Icon positions"
+msgstr ""
+
 #: src/prefs.js:52
-msgid "Forget icon positions of Home, Trash and drives"
+msgid "Lock icon positions"
 msgstr ""
 
 #: src/prefs.js:53
+msgid "Icons can still be dropped onto folders, drives and the Trash"
+msgstr ""
+
+#: src/prefs.js:59
+msgid "Forget icon positions of Home, Trash and drives"
+msgstr ""
+
+#: src/prefs.js:60
 msgid "Files keep theirs: use “Arrange Icons” on the desktop to reset everything"
 msgstr ""
 
-#: src/prefs.js:55
+#: src/prefs.js:62
 msgid "Reset"
 msgstr ""

@@ -46,8 +46,15 @@ export default class ShellDesktopIconsPreferences extends ExtensionPreferences {
             show.add(row);
         }
 
-        const reset = new Adw.PreferencesGroup();
+        const reset = new Adw.PreferencesGroup({title: _('Icon positions')});
         page.add(reset);
+        const lockRow = new Adw.SwitchRow({
+            title: _('Lock icon positions'),
+            subtitle: _('Icons can still be dropped onto folders, drives and the Trash'),
+        });
+        settings.bind('lock-positions', lockRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        reset.add(lockRow);
+
         const resetRow = new Adw.ActionRow({
             title: _('Forget icon positions of Home, Trash and drives'),
             subtitle: _('Files keep theirs: use “Arrange Icons” on the desktop to reset everything'),
