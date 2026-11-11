@@ -1,3 +1,6 @@
+/* UNITE windowDecorations */
+@import url('/home/paolo/.local/share/gnome-shell/extensions/unite@hardpixel.eu/styles/gtk3/buttons-right/always.css');
+/* windowDecorations UNITE */
 @keyframes ripple {
   to {
     background-size: 1000% 1000%;
@@ -8293,3 +8296,95 @@ read if you used those and something break with a version upgrade you're on your
 @define-color BLACK_500 #393634;
 @define-color BLACK_700 #33302F;
 @define-color BLACK_900 #2B2928;
+
+/* === PERSONAL ADDITIONS START === */
+/* Aggiunte personali migrate da dotfiles ~/.config/gtk-3.0/gtk.css (11/11/2026) */
+VteTerminal,
+TerminalScreen,
+vte-terminal {
+    padding: 15px 15px 15px 15px;
+    -vteterminal-inner-border: 5px 15px 15px 15px;
+}
+
+/* === Sidebar scure come in GTK4/Nautilus (27/10/2026) === */
+placessidebar.sidebar > viewport.frame {
+  background-color: #1b1d1c; /*#e7e9ce*/
+}
+placessidebar.sidebar list,
+placessidebar.sidebar row {
+  color: rgba(251, 241, 199, 0.6);
+}
+placessidebar.sidebar row:hover,
+placessidebar.sidebar row:active {
+  color: rgba(251, 241, 199, 0.7);
+}
+placessidebar.sidebar row:selected {
+  background-color: rgba(251, 241, 199, 0.3);
+  color: #1b1d1c;
+}
+placessidebar.sidebar row:disabled {
+  color: rgba(251, 241, 199, 0.3);
+}
+
+window.background > box.vertical > box.horizontal > frame > scrolledwindow > viewport.frame list {
+  background-color: #1b1d1c;
+  color: rgba(231, 233, 206, 0.87);
+}
+window.background > box.vertical > box.horizontal > frame > scrolledwindow > viewport.frame list > row,
+window.background > box.vertical > box.horizontal > frame > scrolledwindow > viewport.frame list > row:hover,
+window.background > box.vertical > box.horizontal > frame > scrolledwindow > viewport.frame list > row:active,
+window.background > box.vertical > box.horizontal > frame > scrolledwindow > viewport.frame list > row:selected {
+  color: rgba(231, 233, 206, 0.87);
+}
+
+.nemo-window paned > .sidebar {
+  background-color: #1b1d1c;
+  color: rgba(231, 233, 206, 0.87);
+}
+.nemo-window paned > .sidebar > scrolledwindow.frame treeview.view:not(:selected) {
+  color: rgba(231, 233, 206, 0.87);
+}
+.nemo-window paned > .sidebar > scrolledwindow.frame treeview.view.expander {
+  color: rgba(251, 241, 199, 0.6);
+}
+
+/* === Barra in fondo (actionbar) scura + selezione giallo semitrasparente (27/10/2026) === */
+actionbar > revealer > box {
+  background-color: #1b1d1c; /*#e7e9ce*/
+  color: rgba(251, 241, 199, 0.7);
+}
+actionbar > revealer > box button.combo:only-child {
+  background-color: rgba(251, 241, 199, 0.3);
+  color: #1b1d1c;
+}
+actionbar > revealer > box button.combo:only-child:hover,
+actionbar > revealer > box button.combo:only-child:active {
+  background-color: rgba(251, 241, 199, 0.4);
+  color: #1b1d1c;
+}
+actionbar > revealer > box button.combo:only-child:disabled {
+  color: rgba(251, 241, 199, 0.3);
+}
+actionbar > revealer > box stackswitcher {
+  background-color: rgba(251, 241, 199, 0.04);
+}
+actionbar > revealer > box stackswitcher.linked:not(.vertical) > button:not(.suggested-action):not(.destructive-action) {
+  color: rgba(251, 241, 199, 0.6);
+}
+actionbar > revealer > box stackswitcher.linked:not(.vertical) > button:not(.suggested-action):not(.destructive-action):hover,
+actionbar > revealer > box stackswitcher.linked:not(.vertical) > button:not(.suggested-action):not(.destructive-action):active {
+  color: rgba(251, 241, 199, 0.7);
+}
+actionbar > revealer > box stackswitcher.linked:not(.vertical) > button:not(.suggested-action):not(.destructive-action):checked,
+actionbar > revealer > box stackswitcher.linked:not(.vertical) > button:not(.suggested-action):not(.destructive-action):checked:hover {
+  background-color: rgba(251, 241, 199, 0.3);
+  color: #1b1d1c;
+}
+
+/* riga selezionata nelle liste (es. .agents nel selettore file) */
+treeview.view:selected,
+.view:selected {
+  background-color: rgba(251, 241, 199, 0.3); /*#e7e9ce*/
+  color: #1b1d1c;
+}
+/* === PERSONAL ADDITIONS END === */
