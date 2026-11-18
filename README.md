@@ -64,12 +64,25 @@ Il tarball nel repo è buildato da upstream `master` @ **`01b81ed`** (2026-08-07
 con `version` forzata a 99 in `metadata.json` per impedire che extensions.gnome.org
 sovrascriva l'installazione con la release ufficiale.
 
-### Unica patch BMS ancora attiva
+### Patch BMS ancora attive
 
-`patches/BlurMyShell_popup_background_color.patch` aggiunge il colore di
-background configurabile per i popup (vedi sotto). È **già incorporata nel
-tarball**, quindi l'installazione non la applica a runtime — va riapplicata solo
-quando si risincronizza BMS da upstream.
+Tutte **già incorporate nel tarball**: l'installazione non le applica a runtime,
+vanno riapplicate solo quando si risincronizza BMS da upstream.
+
+- `BlurMyShell_popup_background_color.patch` — colore di background
+  configurabile per i popup (vedi sotto);
+- `BlurMyShell_xwayland_late_surface_opacity.patch` e
+  `BlurMyShell_border_frame_type.patch` — blur delle finestre XWayland /
+  `--ozone-platform=x11` (Electron) al primo avvio e con decorazioni tolte da
+  Unite;
+- `BlurMyShell_popup_opt_in_surfaces.patch` — backport dell'API upstream con
+  cui un'altra estensione iscrive le proprie superfici al blur dei popup (vedi
+  sotto).
+
+Upstream dopo `01b81ed` ha riscritto il backend del blur (pipeline unificata,
+Dual Kawase): **non** lo prendiamo, perché con la v78 compariva l'alone
+semitrasparente attorno alle finestre. Dal master recente si portano solo i
+pezzi che non dipendono dal nuovo backend.
 
 ---
 
@@ -275,6 +288,34 @@ contrasto che vuoi per il testo, il colore in base all'estetica.
 > sottomenù (`.popup-sub-menu > StBoxLayout`) e le singole notifiche in lista
 > (`.message`) — restano sulla tinta fissa dello stile scelto.
 
+### Superfici di altre estensioni (opt-in)
+
+Backport di upstream [#1240](https://github.com/aunetx/blur-my-shell/pull/1240)
+e [#1251](https://github.com/aunetx/blur-my-shell/pull/1251), più il supporto a
+`clipboard-dialog` (Copyous) di `e39c7ba`. Patch:
+`patches/BlurMyShell_popup_opt_in_surfaces.patch`.
+
+Un'estensione aggiunge la classe **`bms-popup-blur-target`** a una sua
+superficie (al più tardi quando il popup viene mostrato la prima volta) e BMS
+la sfoca come un popup:
+
+- il blur segue il `border-radius` della superficie stessa (letto dal theme
+  node, quindi anche da uno stile inline), su tutti e quattro gli angoli e
+  limitato a metà del lato corto — i raggi per tipo di popup non contano;
+- con *Override background* la superficie prende solo lo sfondo dello stile
+  scelto (non colore del testo né ombra); con *Custom color* prende il nostro
+  colore inline, che viene riapplicato se l'estensione riscrive il suo stile
+  inline (`notify::style`);
+- BMS aggiunge **`bms-popup-blurred`** a ogni superficie che sfoca, così
+  l'estensione può togliere il proprio vetro lì;
+- dentro un menù le superfici iscritte vengono sfocate una per una e il menù
+  perde il proprio sfondo (`bms-popup-blur-parent`) finché ce n'è almeno una;
+- se l'estensione toglie la classe (o viene disabilitata) il blur sparisce e il
+  popup genitore torna come prima.
+
+Rispetto a upstream manca solo il collegamento ai "tipi di popup" spegnibili
+singolarmente (#1236), che il nostro albero non ha.
+
 ---
 
 ## Risincronizzare BMS da upstream
@@ -302,6 +343,8 @@ done
 # riapplica la patch del colore di background dei popup, POI compila gli schemi
 # (la patch aggiunge due chiavi allo gschema)
 ( cd "$OUT" && patch -p1 --forward < .../patches/BlurMyShell_popup_background_color.patch )
+# opt-in delle superfici di altre estensioni (diff con prefisso a/blur-my-shell@aunetx/)
+( cd "$OUT"/.. && patch -p1 --forward < .../patches/BlurMyShell_popup_opt_in_surfaces.patch )
 glib-compile-schemas "$OUT"/schemas/
 
 # blocca l'auto-update da extensions.gnome.org
