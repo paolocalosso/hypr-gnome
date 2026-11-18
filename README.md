@@ -79,7 +79,9 @@ vanno riapplicate solo quando si risincronizza BMS da upstream.
   cui un'altra estensione iscrive le proprie superfici al blur dei popup (vedi
   sotto);
 - `BlurMyShell_application_menus.patch` — blur dei menù delle applicazioni,
-  Wayland **e XWayland** (vedi sotto).
+  Wayland **e XWayland** (vedi sotto);
+- `BlurMyShell_unblur_when_fullscreen.patch` — toglie il blur alle finestre a
+  schermo intero (vedi sotto).
 
 Upstream dopo `01b81ed` ha riscritto il backend del blur (pipeline unificata,
 Dual Kawase): **non** lo prendiamo, perché con la v78 compariva l'alone
@@ -346,6 +348,23 @@ Si attiva da **Applications → Blur menus**, con il suo **Menu corner radius**
   freccetta si vede quindi il blur anche nella striscia accanto alla freccia.
 - Si vede solo se il menù è traslucido (tema GTK con alpha, o menù Electron con
   sfondo trasparente).
+
+### Niente blur a schermo intero
+
+Stessa opzione di upstream [#965](https://github.com/aunetx/blur-my-shell/pull/965)
+(**Applications → Unblur when fullscreen**, chiave `unblur-when-fullscreen`),
+riscritta in piccolo. Upstream la porta insieme a una riscrittura di tutta la
+gestione di visibilità delle finestre, che qui toccherebbe le patch XWayland.
+
+Con l'opzione attiva, una finestra a schermo intero perde il blur e torna
+opaca al 100%, e li riprende quando esce dallo schermo intero (o quando
+l'opzione viene spenta). Serve soprattutto per i video in Firefox.
+
+Spesso a schermo intero mutter fa già *direct scanout*: manda la finestra
+direttamente allo schermo saltando la composizione, e così salta anche
+opacità e blur. Ma basta qualcosa sopra (notifiche, menù di sistema) per
+tornare alla composizione e far ricomparire la trasparenza: l'opzione copre
+anche quei casi.
 
 ---
 
