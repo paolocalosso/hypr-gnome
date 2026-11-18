@@ -81,7 +81,9 @@ vanno riapplicate solo quando si risincronizza BMS da upstream.
 - `BlurMyShell_application_menus.patch` — blur dei menù delle applicazioni,
   Wayland **e XWayland** (vedi sotto);
 - `BlurMyShell_unblur_when_fullscreen.patch` — toglie il blur alle finestre a
-  schermo intero (vedi sotto).
+  schermo intero (vedi sotto);
+- `BlurMyShell_keep_blur_while_closing.patch` — il blur resta durante
+  l'animazione di chiusura (vedi sotto, insieme alla patch RWC gemella).
 
 Upstream dopo `01b81ed` ha riscritto il backend del blur (pipeline unificata,
 Dual Kawase): **non** lo prendiamo, perché con la v78 compariva l'alone
@@ -100,6 +102,7 @@ pezzi che non dipendono dal nuovo backend.
 | `patches/BlurMyShell_v72_gnome50.patch` | **Obsoleta** — assorbita da upstream, riferimento storico |
 | `patches/BlurMyShell_gnome50_meta_is_wayland.patch` | **Obsoleta** — gestita da upstream, riferimento storico |
 | `patches/BlurMyShell_Add_corner_radius_to_NativeDynamicBlurEffect_UI.patch` | Vecchia patch dbrun3 (riferimento storico) |
+| `patches/RoundedWindowCorners_keep_effect_while_closing.patch` | RWC: angoli e ombra restano durante l'animazione di chiusura |
 | `patches/RoundedWindowCorners_bms_compatibility.patch` | Vecchia patch dbrun3 (riferimento storico, non usare su main) |
 | `extensions/blur-my-shell@aunetx.tar.gz` | BMS upstream master `01b81ed` + patch colore background popup |
 | `extensions/rounded-window-corners@fxgn.tar.gz` | RWC main patchata per GNOME 50 + BMS compat + effetti shader compatibili GNOME 51 |
@@ -365,6 +368,24 @@ direttamente allo schermo saltando la composizione, e così salta anche
 opacità e blur. Ma basta qualcosa sopra (notifiche, menù di sistema) per
 tornare alla composizione e far ricomparire la trasparenza: l'opzione copre
 anche quei casi.
+
+### Angoli arrotondati fino alla fine della chiusura
+
+Chiudendo una finestra (Tabby, per esempio) per un istante si vedevano gli
+angoli squadrati. Il window manager emette `destroy` quando l'animazione di
+chiusura **comincia**, e la finestra viene "unmanaged" nello stesso momento;
+l'attore viene distrutto solo alla fine dell'animazione. Due patch gemelle:
+
+- `patches/RoundedWindowCorners_keep_effect_while_closing.patch` (RWC, già
+  nel tarball): su `destroy` RWC smette solo di seguire la finestra; effetto
+  angoli e ombra restano finché l'attore non sparisce. L'ombra, legata già a
+  scala/posizione, viene legata anche all'opacità, perché la chiusura è una
+  dissolvenza.
+- `patches/BlurMyShell_keep_blur_while_closing.patch` (BMS): su `unmanaging`
+  il blur resta dentro l'attore della finestra (che lo distrugge con sé) e
+  l'opacità non torna a 255; la pipeline viene rilasciata quando l'attore è
+  distrutto. Prima la finestra diventava opaca e senza blur per tutta la
+  chiusura.
 
 ---
 
