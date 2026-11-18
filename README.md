@@ -77,7 +77,9 @@ vanno riapplicate solo quando si risincronizza BMS da upstream.
   Unite;
 - `BlurMyShell_popup_opt_in_surfaces.patch` — backport dell'API upstream con
   cui un'altra estensione iscrive le proprie superfici al blur dei popup (vedi
-  sotto).
+  sotto);
+- `BlurMyShell_application_menus.patch` — blur dei menù delle applicazioni,
+  Wayland **e XWayland** (vedi sotto).
 
 Upstream dopo `01b81ed` ha riscritto il backend del blur (pipeline unificata,
 Dual Kawase): **non** lo prendiamo, perché con la v78 compariva l'alone
@@ -315,6 +317,35 @@ la sfoca come un popup:
 
 Rispetto a upstream manca solo il collegamento ai "tipi di popup" spegnibili
 singolarmente (#1236), che il nostro albero non ha.
+
+### Menù delle applicazioni (Wayland e XWayland)
+
+Backport di upstream [#1237](https://github.com/aunetx/blur-my-shell/pull/1237),
+esteso ai client X11. Patch: `patches/BlurMyShell_application_menus.patch`.
+Si attiva da **Applications → Blur menus**, con il suo **Menu corner radius**
+(chiavi `blur-menus` e `menu-corner-radius` nello schema `applications`).
+
+- **Quali finestre:** per i client Wayland i tipi `DROPDOWN_MENU` e
+  `POPUP_MENU` (popover GTK, menù xdg_popup); per i client X11 via XWayland
+  anche `MENU` e `COMBO`, cioè i menù override-redirect di Chromium/Electron con
+  `--ozone-platform=x11` (Tabby, Claude Desktop, pCloud…) e dei toolkit più
+  vecchi. Upstream invece si ferma ai client Wayland.
+- **Regole:** un menù segue whitelist/blacklist della finestra a cui appartiene:
+  la finestra radice (per i sottomenù), altrimenti il proprio WM_CLASS (che
+  Chromium e GTK impostano uguale a quello dell'app), altrimenti la finestra
+  con il focus, da cui il menù è stato aperto.
+- **Blur:** sempre il blur dinamico nativo (sigma/brightness delle
+  applicazioni), anche in modalità statica, perché un menù sta sopra ad altre
+  finestre. L'attore va sotto alla superficie e ci resta anche quando XWayland
+  la aggancia in ritardo (`child-added`).
+- **Differenza da upstream:** upstream ritaglia il blur sulla forma esatta del
+  menù con uno shader-maschera, ma funziona solo col suo nuovo backend, che
+  sfoca una cattura dello sfondo. Il nostro `Shell.BlurEffect` legge il
+  framebuffer e non si può mascherare con un effetto esterno: qui il blur copre
+  il riquadro del menù con il raggio impostato. Sui popover GTK con la
+  freccetta si vede quindi il blur anche nella striscia accanto alla freccia.
+- Si vede solo se il menù è traslucido (tema GTK con alpha, o menù Electron con
+  sfondo trasparente).
 
 ---
 
