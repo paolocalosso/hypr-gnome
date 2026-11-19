@@ -8387,4 +8387,13 @@ treeview.view:selected,
   background-color: rgba(251, 241, 199, 0.3); /*#e7e9ce*/
   color: #1b1d1c;
 }
+/* menù semitrasparenti per il blur dei menù di Blur my Shell; senza l'ombra
+   dei popup la finestra del menù coincide col menù e il blur non deborda */
+menu, .menu, .context-menu {
+  background-color: rgba(40, 40, 40, 0.55);
+}
+.csd.popup decoration,
+.popup decoration {
+  box-shadow: none;
+}
 /* === PERSONAL ADDITIONS END === */
