@@ -80,6 +80,9 @@ vanno riapplicate solo quando si risincronizza BMS da upstream.
   sotto);
 - `BlurMyShell_application_menus.patch` — blur dei menù delle applicazioni,
   Wayland **e XWayland** (vedi sotto);
+- `BlurMyShell_application_menus_sigma_brightness.patch` — sigma e brightness
+  propri per il blur dei menù delle applicazioni (va applicata dopo
+  `BlurMyShell_application_menus.patch`, vedi sotto);
 - `BlurMyShell_unblur_when_fullscreen.patch` — toglie il blur alle finestre a
   schermo intero (vedi sotto);
 - `BlurMyShell_keep_blur_while_closing.patch` — il blur resta durante
@@ -339,9 +342,14 @@ Si attiva da **Applications → Blur menus**, con il suo **Menu corner radius**
   la finestra radice (per i sottomenù), altrimenti il proprio WM_CLASS (che
   Chromium e GTK impostano uguale a quello dell'app), altrimenti la finestra
   con il focus, da cui il menù è stato aperto.
-- **Blur:** sempre il blur dinamico nativo (sigma/brightness delle
-  applicazioni), anche in modalità statica, perché un menù sta sopra ad altre
-  finestre. L'attore va sotto alla superficie e ci resta anche quando XWayland
+- **Blur:** sempre il blur dinamico nativo, anche in modalità statica, perché
+  un menù sta sopra ad altre finestre. Intensità e luminosità sono **proprie dei
+  menù**: **Menu sigma** e **Menu brightness** (chiavi `menu-sigma`, default 30,
+  e `menu-brightness`, default 0.6), separate da quelle delle finestre e da
+  quelle di Popups, che vale solo per i menù della Shell. Patch a parte:
+  `patches/BlurMyShell_application_menus_sigma_brightness.patch` (il
+  `DummyPipeline` accetta chiave e getter di sigma/brightness, come già per il
+  raggio). L'attore va sotto alla superficie e ci resta anche quando XWayland
   la aggancia in ritardo (`child-added`).
 - **Differenza da upstream:** upstream ritaglia il blur sulla forma esatta del
   menù con uno shader-maschera, ma funziona solo col suo nuovo backend, che
