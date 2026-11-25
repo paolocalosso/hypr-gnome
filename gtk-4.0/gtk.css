@@ -8812,6 +8812,6 @@ list.navigation-sidebar > row > grid > label.dim-label {
 
 /* menù contestuali semitrasparenti per il blur di Blur my Shell */
 popover.menu > contents {
-  background-color: alpha(@popover_bg_color, 0.65);
+  background-color: alpha(@popover_bg_color, 0.45);
   border-radius: 25px;
 }
