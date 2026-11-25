@@ -1,0 +1,153 @@
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/components/application_menus.js b/blur-my-shell@aunetx/components/application_menus.js
+--- a/blur-my-shell@aunetx/components/application_menus.js	2026-11-25 00:00:00.000000000 +0000
++++ b/blur-my-shell@aunetx/components/application_menus.js	2026-11-25 11:37:30.992834752 +0000
+@@ -52,6 +52,11 @@
+                 this.track(window_actor.meta_window);
+         });
+         this.connections.connect(
++            this.settings.applications.settings,
++            'changed::menu-opacity',
++            () => this.windows.forEach(menu => menu && this.apply_opacity(menu))
++        );
++        this.connections.connect(
+             global.display,
+             'window-created',
+             (_display, meta_window) => {
+@@ -135,7 +140,8 @@
+         const [blur_actor, bg_manager] = pipeline.create_background_with_effect(
+             window_actor, BLUR_ACTOR_NAME
+         );
+-        const menu = { window_actor, pipeline, blur_actor, bg_manager };
++        const x11 = meta_window.get_client_type() === Meta.WindowClientType.X11;
++        const menu = { window_actor, pipeline, blur_actor, bg_manager, x11 };
+         this.windows.set(meta_window, menu);
+ 
+         if (this.settings.HACKS_LEVEL === 1)
+@@ -153,8 +159,24 @@
+         this.connections.connect(window_actor, 'child-added', () => {
+             window_actor.set_child_below_sibling(blur_actor, null);
+             this.update_size(meta_window);
++            this.apply_opacity(menu);
+         });
+         this.update_size(meta_window);
++        this.apply_opacity(menu);
++    }
++
++    /// XWayland menus (Electron, Chromium...) paint an opaque background, which hides the
++    /// blur: their surface is made translucent as a whole, text included, like the windows of
++    /// the applications. Wayland menus (GTK popovers) get their transparency from the theme and
++    /// are left alone, so that their text doesn't fade.
++    apply_opacity(menu, opacity = this.settings.applications.MENU_OPACITY) {
++        if (!menu.x11)
++            return;
++
++        menu.window_actor.get_children().forEach(child => {
++            if (child !== menu.blur_actor && child.opacity !== opacity)
++                child.opacity = opacity;
++        });
+     }
+ 
+     update_size(meta_window) {
+@@ -188,6 +210,8 @@
+ 
+         this.connections.disconnect_all_for(menu.window_actor);
+         this.paint_signals.disconnect_all_for_actor(menu.blur_actor);
++        // the menu may stay on screen without blur (rules changed, blur disabled)
++        this.apply_opacity(menu, 255);
+         menu.pipeline.destroy();
+         menu.bg_manager.destroy();
+         menu.blur_actor.destroy();
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/conveniences/keys.js b/blur-my-shell@aunetx/conveniences/keys.js
+--- a/blur-my-shell@aunetx/conveniences/keys.js	2026-11-25 00:00:00.000000000 +0000
++++ b/blur-my-shell@aunetx/conveniences/keys.js	2026-11-25 11:37:30.992448867 +0000
+@@ -73,6 +73,7 @@
+             { type: Type.I, name: "menu-corner-radius" },
+             { type: Type.I, name: "menu-sigma" },
+             { type: Type.D, name: "menu-brightness" },
++            { type: Type.I, name: "menu-opacity" },
+             { type: Type.B, name: "enable-all" },
+             { type: Type.AS, name: "whitelist" },
+             { type: Type.AS, name: "blacklist" },
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/preferences/applications.js b/blur-my-shell@aunetx/preferences/applications.js
+--- a/blur-my-shell@aunetx/preferences/applications.js	2026-11-25 00:00:00.000000000 +0000
++++ b/blur-my-shell@aunetx/preferences/applications.js	2026-11-25 11:37:30.993717690 +0000
+@@ -51,6 +51,7 @@
+         'menu_corner_radius',
+         'menu_sigma',
+         'menu_brightness',
++        'menu_opacity',
+         'enable_all',
+         'whitelist',
+         'add_window_whitelist',
+@@ -117,6 +118,10 @@
+             Gio.SettingsBindFlags.DEFAULT
+         );
+         this.preferences.applications.settings.bind(
++            'menu-opacity', this._menu_opacity, 'value',
++            Gio.SettingsBindFlags.DEFAULT
++        );
++        this.preferences.applications.settings.bind(
+             'enable-all', this._enable_all, 'active',
+             Gio.SettingsBindFlags.DEFAULT
+         );
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml b/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml
+--- a/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml	2026-11-25 00:00:00.000000000 +0000
++++ b/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml	2026-11-25 11:37:30.991986267 +0000
+@@ -437,6 +437,12 @@
+             <default>0.6</default>
+             <summary>Brightness of the blur of application menus</summary>
+         </key>
++        <!-- MENU OPACITY -->
++        <key type="i" name="menu-opacity">
++            <default>255</default>
++            <range min="0" max="255"/>
++            <summary>Opacity of the XWayland application menus (Electron, Chromium...), which paint an opaque background</summary>
++        </key>
+         <!-- COLOR -->
+         <key type="(dddd)" name="color">
+             <default>(0.,0.,0.,0.)</default>
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/ui/applications.ui b/blur-my-shell@aunetx/ui/applications.ui
+--- a/blur-my-shell@aunetx/ui/applications.ui	2026-11-25 00:00:00.000000000 +0000
++++ b/blur-my-shell@aunetx/ui/applications.ui	2026-11-25 11:37:30.993306822 +0000
+@@ -288,6 +288,28 @@
+         </child>
+ 
+         <child>
++          <object class="AdwActionRow" id="menu_opacity_row">
++            <property name="title" translatable="yes">Menu opacity</property>
++            <property name="subtitle" translatable="yes">Opacity of the XWayland menus (Electron, Chromium...), which draw an opaque background over the blur. Text included; GTK menus take their transparency from the theme.</property>
++            <property name="activatable-widget">menu_opacity_scale</property>
++            <property name="sensitive" bind-source="blur" bind-property="state" bind-flags="sync-create" />
++            <property name="visible" bind-source="blur_menus" bind-property="active" bind-flags="sync-create" />
++
++            <child>
++              <object class="GtkScale" id="menu_opacity_scale">
++                <property name="valign">center</property>
++                <property name="hexpand">true</property>
++                <property name="width-request">200px</property>
++                <property name="draw-value">true</property>
++                <property name="value-pos">right</property>
++                <property name="digits">0</property>
++                <property name="adjustment">menu_opacity</property>
++              </object>
++            </child>
++          </object>
++        </child>
++
++        <child>
+           <object class="AdwActionRow">
+             <property name="title" translatable="yes">Enable all by default</property>
+             <property name="subtitle" translatable="yes">Adds blur behind all windows by default.</property>
+@@ -416,6 +438,12 @@
+     <property name="step-increment">1</property>
+   </object>
+ 
++  <object class="GtkAdjustment" id="menu_opacity">
++    <property name="lower">25</property>
++    <property name="upper">255</property>
++    <property name="step-increment">1</property>
++  </object>
++
+   <object class="GtkAdjustment" id="menu_brightness">
+     <property name="lower">0.0</property>
+     <property name="upper">1.0</property>

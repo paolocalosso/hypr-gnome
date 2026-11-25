@@ -83,6 +83,9 @@ vanno riapplicate solo quando si risincronizza BMS da upstream.
 - `BlurMyShell_application_menus_sigma_brightness.patch` — sigma e brightness
   propri per il blur dei menù delle applicazioni (va applicata dopo
   `BlurMyShell_application_menus.patch`, vedi sotto);
+- `BlurMyShell_application_menus_opacity.patch` — opacità dei menù XWayland
+  (Electron/Chromium), che disegnano uno sfondo opaco (va applicata dopo la
+  patch di sigma e brightness, vedi sotto);
 - `BlurMyShell_unblur_when_fullscreen.patch` — toglie il blur alle finestre a
   schermo intero (vedi sotto);
 - `BlurMyShell_keep_blur_while_closing.patch` — il blur resta durante
@@ -359,6 +362,16 @@ Si attiva da **Applications → Blur menus**, con il suo **Menu corner radius**
   freccetta si vede quindi il blur anche nella striscia accanto alla freccia.
 - Si vede solo se il menù è traslucido (tema GTK con alpha, o menù Electron con
   sfondo trasparente).
+- **Opacità dei menù XWayland:** i menù nativi di Electron/Chromium hanno uno
+  sfondo opaco che copre il blur. **Menu opacity** (chiave `menu-opacity`,
+  25–255, default 255 = nessun effetto) rende trasparente la superficie del
+  menù, testo compreso, come fa l'opacità delle finestre delle app. Vale solo
+  per i menù dei client X11: i menù Wayland (popover GTK) prendono la
+  trasparenza dal tema e restano invariati, così il testo non sbiadisce. Se il
+  menù perde il blur (regole cambiate, opzione spenta) torna opaco. Patch:
+  `patches/BlurMyShell_application_menus_opacity.patch`. Per Tabby c'è anche
+  l'alternativa del plugin `tabby-glass-menu`, che disegna il menù in HTML con
+  sfondo trasparente e testo pieno.
 
 ### Niente blur a schermo intero
 
