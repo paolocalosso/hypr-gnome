@@ -1,0 +1,8 @@
+{
+    "uuid": "hypr-motion@paolo.local",
+    "name": "Hypr Motion",
+    "description": "Hyprland-style open/close window animations with custom bezier curves (popin, slide, slidefade, fade).",
+    "shell-version": ["51"],
+    "settings-schema": "org.gnome.shell.extensions.hypr-motion",
+    "version-name": "0.1-poc"
+}
