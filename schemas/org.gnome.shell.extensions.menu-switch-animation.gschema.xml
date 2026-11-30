@@ -2,6 +2,18 @@
 <schemalist>
   <schema id="org.gnome.shell.extensions.menu-switch-animation"
           path="/org/gnome/shell/extensions/menu-switch-animation/">
+    <key type="s" name="style">
+      <choices>
+        <choice value="classic"/>
+        <choice value="popin"/>
+        <choice value="slide"/>
+        <choice value="slidefade"/>
+        <choice value="fade"/>
+      </choices>
+      <default>'classic'</default>
+      <summary>Effetto di apertura</summary>
+      <description>classic = scorrimento + scala + dissolvenza (come la versione 2); gli altri come in Hypr Motion.</description>
+    </key>
     <key type="i" name="duration">
       <range min="0" max="1000"/>
       <default>200</default>
@@ -13,9 +25,21 @@
       <summary>Scorrimento iniziale, in pixel</summary>
     </key>
     <key type="i" name="scale">
-      <range min="50" max="100"/>
+      <range min="10" max="100"/>
       <default>94</default>
       <summary>Scala iniziale, in percento</summary>
+    </key>
+    <key type="s" name="bezier">
+      <default>'0.33, 1, 0.68, 1'</default>
+      <summary>Curva bezier (x1, y1, x2, y2), come in Hypr Motion</summary>
+    </key>
+    <key type="b" name="sync-hypr-motion">
+      <default>false</default>
+      <summary>Prendi effetto, curva e scala dall'apertura finestre di Hypr Motion</summary>
+    </key>
+    <key type="b" name="sync-duration">
+      <default>false</default>
+      <summary>Con la sincronizzazione, prendi da Hypr Motion anche la durata</summary>
     </key>
     <key type="s" name="easing">
       <choices>
@@ -26,7 +50,7 @@
         <choice value="ease-out-back"/>
       </choices>
       <default>'ease-out-cubic'</default>
-      <summary>Curva dell'animazione</summary>
+      <summary>Curva della versione 2 (sostituita da bezier, letta una volta per migrare)</summary>
     </key>
   </schema>
 </schemalist>
