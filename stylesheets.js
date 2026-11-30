@@ -1126,6 +1126,7 @@ function getStylesheet(obar, Me) {
     let mbgAlpha = obar._settings.get_double('mbgalpha');
     let mbColor = obar._settings.get_strv('mbcolor');
     let mbAlpha = obar._settings.get_double('mbalpha');
+    let mbWidth = obar._settings.get_double('mbwidth'); // Local patch (OPR)
     let mhColor = obar._settings.get_strv('mhcolor');
     let mhAlpha = obar._settings.get_double('mhalpha');
     let mshColor = obar._settings.get_strv('mshcolor');
@@ -1767,7 +1768,7 @@ function getStylesheet(obar, Me) {
     let borderAlpha = darkMode? mbAlpha : 0.6*mbAlpha;
     let menuContentStyle =
     `   box-shadow: 0 2px 4px 0px rgba(${mshred},${mshgreen},${mshblue},${shadowAlpha}) !important; /* menu shadow */
-        border: 1px solid rgba(${mbred},${mbgreen},${mbblue},${borderAlpha}) !important; /* menu border */
+        border: ${mbWidth}px solid rgba(${mbred},${mbgreen},${mbblue},${borderAlpha}) !important; /* menu border (width: local patch OPR) */
         /* add menu font */
         background-color: rgba(${mbgred},${mbggreen},${mbgblue},${mbgAlpha}); /* menu bg */
         color: rgba(${mfgred},${mfggreen},${mfgblue},${mfgAlpha}); /* menu fg */
@@ -1775,7 +1776,7 @@ function getStylesheet(obar, Me) {
     // GTK Popover style
     obar.popoverContentStyle =
     `   box-shadow: 0 2px 4px 0px rgba(${mshred},${mshgreen},${mshblue},${0.5*mshAlpha});
-        border: 1px solid rgba(${mbred},${mbgreen},${mbblue},${0.5*mbAlpha});
+        border: ${mbWidth}px solid rgba(${mbred},${mbgreen},${mbblue},${0.5*mbAlpha}); /* width: local patch OPR */
         background-color: rgba(${mbgred},${mbggreen},${mbgblue},${mbgAlpha});
         color: rgba(${mfgred},${mfggreen},${mfgblue},${0.9*mfgAlpha});
         border-radius: ${menuRadius > 15? 15: menuRadius}px; `;

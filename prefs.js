@@ -1951,6 +1951,18 @@ class OpenbarPrefs {
 
         rowbar += 1;
 
+        // Local patch (OPR): menu border width scale
+        let mbWidthLbl = new Gtk.Label({
+            label: 'Border Width',
+            halign: Gtk.Align.START,
+        });
+        menugrid.attach(mbWidthLbl, 1, rowbar, 1, 1);
+
+        let mbWidth = this.createScaleWidget(0, 6, 0.5, 1, 'mbwidth', 'Width in px of the popup menus border');
+        menugrid.attach(mbWidth, 2, rowbar, 1, 1);
+
+        rowbar += 1;
+
         // Add a Auto FG color switch for Menu
         let autohgMenuLabel = new Gtk.Label({
             label: 'Auto Highlight Color',

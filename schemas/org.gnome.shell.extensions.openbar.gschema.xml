@@ -337,6 +337,12 @@
       <summary>Transparency (alpha) Menu border</summary>
       <description>Transparency of Menu border.</description>
     </key>
+    <!-- Local patch (OPR): menu border width -->
+    <key type="d" name="mbwidth">
+      <default>1.0</default>
+      <summary>Menu border width</summary>
+      <description>Width in px of the border of popup menus.</description>
+    </key>
     <key type="as" name="mhcolor">
       <default>['0', '0.7', '0.9']</default>
       <summary>Menu highlight Color (RGBA)</summary>

@@ -361,7 +361,7 @@ export default class Openbar extends Extension {
 
                     // DateMenu: Notifications (messages and media), DND and Clear buttons
                     //           Calendar Grid, Events, World Clock, Weather
-                    if(btn.child.constructor.name === 'DateMenuButton') {
+                    if(btn.child.constructor.name === 'DateMenuButton') { try { // Local patch (OPR): skip only the date menu if its layout differs
                         const bin = btn.child.menu.box.get_child_at_index(0); // CalendarArea
                         const hbox = bin.get_child_at_index(0); // hbox with left and right sections
 
@@ -414,7 +414,7 @@ export default class Openbar extends Extension {
                                 }, 250);
                             }
                         });
-                    }
+                    } catch(e) { console.log('[openbar] DateMenu styling skipped: ' + e); } }
 
                 }
             }
@@ -649,13 +649,14 @@ export default class Openbar extends Extension {
 
         // GTK Apps styles
         let gtkKeys = ['apply-gtk', 'headerbar-hint', 'hbar-gtk3only', 'sidebar-hint', 'sbar-gradient', 'card-hint', 'view-hint', 'window-hint', 'winbradius', 'corner-radius',
-            'winbcolor', 'winbalpha', 'winbwidth', 'traffic-light', 'menu-radius', 'gtk-transparency', 'gtk-popover', 'mscolor', 'msalpha', 'hscd-color', 'vw-color', 'gtk-shadow'];
+            'winbcolor', 'winbalpha', 'winbwidth', 'traffic-light', 'menu-radius', 'gtk-transparency', 'gtk-popover', 'mscolor', 'msalpha', 'hscd-color', 'vw-color', 'gtk-shadow',
+            'mbwidth']; // Local patch (OPR): mbwidth also regenerates GTK popover CSS
         if(gtkKeys.includes(key)) {
             // console.log('Call saveGtkCss from extension for key: ', key);
             this.gtkCSS = true;
             // For mscolor/msalpha, stylesheet will be generated/reloaded and also saveGtkCss will be called (in styleSheets.js)
             // For other keys, call saveGtkCss from here
-            if(key != 'mscolor' && key != 'msalpha') {
+            if(key != 'mscolor' && key != 'msalpha' && key != 'mbwidth') {
                 StyleSheets.saveGtkCss(this, 'enable');
                 const wmaxHbar = this._settings.get_boolean('wmax-hbarhint');
                 // Reload styelsheet to match WMax bar with Gtk headerbar
@@ -674,7 +675,14 @@ export default class Openbar extends Extension {
         let menustyle = this._settings.get_boolean('menustyle');
         if(['reloadstyle', 'removestyle', 'menustyle'].includes(key) ||
             (key == this.addedSignal && callbk_param != 'message-banner')) {
-            this.applyMenuStyles(panel, menustyle);
+            // Local patch (OPR): the date menu layout can differ (msgList null) and
+            // the error stopped the update before setPanelStyle, leaving late
+            // indicators (pCloud, Claude) taller than the others.
+            try {
+                this.applyMenuStyles(panel, menustyle);
+            } catch(e) {
+                console.log('[openbar] applyMenuStyles skipped: ' + e);
+            }
         }
         if(key == 'menustyle') {
             StyleSheets.reloadStyle(this, this);
@@ -737,7 +745,7 @@ export default class Openbar extends Extension {
                 this.disableFittsWidgets();
         }
 
-        let menuKeys = ['trigger-reload', 'reloadstyle', 'removestyle', 'menustyle', 'mfgcolor', 'mfgalpha', 'mbgcolor', 'mbgaplha', 'mbcolor', 'mbaplha',
+        let menuKeys = ['trigger-reload', 'reloadstyle', 'removestyle', 'menustyle', 'mfgcolor', 'mfgalpha', 'mbgcolor', 'mbgaplha', 'mbcolor', 'mbaplha', 'mbwidth',
         'mhcolor', 'mhalpha', 'mscolor', 'msalpha', 'mshcolor', 'mshalpha', 'smbgoverride', 'smbgcolor', 'qtoggle-radius', 'slider-height', 'mbg-gradient'];
         let barKeys = ['bgcolor', 'gradient', 'gradient-direction', 'bgcolor2', 'bgalpha', 'bgalpha2', 'fgcolor', 'fgalpha', 'bcolor', 'balpha', 'bradius',
         'bordertype', 'shcolor', 'shalpha', 'iscolor', 'isalpha', 'neon', 'shadow', 'font', 'default-font', 'hcolor', 'halpha', 'heffect', 'bgcolor-wmax',
