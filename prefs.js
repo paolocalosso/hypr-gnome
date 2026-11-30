@@ -1,5 +1,6 @@
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
+import Gdk from 'gi://Gdk';
 import Adw from 'gi://Adw';
 import GLib from 'gi://GLib';
 
@@ -57,6 +58,57 @@ export default class HyprPaperPrefs extends ExtensionPreferences {
         s.bind('thumb-width', width, 'value', Gio.SettingsBindFlags.DEFAULT);
         look.add(width);
 
+        // ── finestra di scelta
+        const win = new Adw.PreferencesGroup({title: 'Finestra di scelta'});
+        page.add(win);
+
+        const bw = new Adw.SpinRow({
+            title: 'Spessore bordo',
+            subtitle: 'px, 0 = nessun bordo',
+            adjustment: new Gtk.Adjustment({lower: 0, upper: 12, step_increment: 1}),
+        });
+        s.bind('panel-border-width', bw, 'value', Gio.SettingsBindFlags.DEFAULT);
+        win.add(bw);
+        win.add(this._colorRow(s, 'panel-border-color', 'Colore bordo'));
+        win.add(this._colorRow(s, 'highlight-color', 'Colore evidenziazione',
+            'Anteprima selezionata, monitor attivi e pulsante «Tutti»'));
+
+        // ── transizione
+        const fx = new Adw.PreferencesGroup({title: 'Comparsa del nuovo sfondo'});
+        page.add(fx);
+        const effects = [
+            ['none', 'Nessuno'],
+            ['fade', 'Dissolvenza'],
+            ['zoom', 'Zoom (stile Hyprland)'],
+            ['wipe', 'Tendina da sinistra'],
+            ['center', 'Apertura dal centro'],
+        ];
+        const combo = new Adw.ComboRow({
+            title: 'Effetto',
+            model: Gtk.StringList.new(effects.map(e => e[1])),
+        });
+        const syncCombo = () => {
+            const i = effects.findIndex(e => e[0] === s.get_string('transition-effect'));
+            combo.selected = Math.max(0, i);
+        };
+        syncCombo();
+        combo.connect('notify::selected', () => s.set_string('transition-effect', effects[combo.selected][0]));
+        fx.add(combo);
+
+        const dur = new Adw.SpinRow({
+            title: 'Durata',
+            subtitle: 'millisecondi',
+            adjustment: new Gtk.Adjustment({lower: 150, upper: 3000, step_increment: 50, page_increment: 250}),
+        });
+        s.bind('transition-duration', dur, 'value', Gio.SettingsBindFlags.DEFAULT);
+        fx.add(dur);
+        const syncDur = () => (dur.sensitive = s.get_string('transition-effect') !== 'none');
+        syncDur();
+        s.connect('changed::transition-effect', () => {
+            syncCombo();
+            syncDur();
+        });
+
         const ind = new Adw.SwitchRow({title: 'Icona nella barra', subtitle: 'Clic sinistro: picker — destro: preferenze'});
         s.bind('show-indicator', ind, 'active', Gio.SettingsBindFlags.DEFAULT);
         look.add(ind);
@@ -71,5 +123,38 @@ export default class HyprPaperPrefs extends ExtensionPreferences {
             s.set_strv('toggle-picker', v ? [v] : []);
         });
         keys.add(kb);
+    }
+
+    _colorRow(s, key, title, subtitle = null) {
+        const row = new Adw.ActionRow({title, subtitle});
+        const btn = new Gtk.ColorDialogButton({
+            valign: Gtk.Align.CENTER,
+            dialog: new Gtk.ColorDialog({title, with_alpha: true}),
+        });
+        const load = () => {
+            const c = new Gdk.RGBA();
+            if (c.parse(s.get_string(key)))
+                btn.rgba = c;
+        };
+        load();
+        btn.connect('notify::rgba', () => {
+            const v = btn.rgba.to_string();
+            if (v !== s.get_string(key))
+                s.set_string(key, v);
+        });
+        const reset = new Gtk.Button({
+            icon_name: 'edit-undo-symbolic',
+            tooltip_text: 'Ripristina predefinito',
+            valign: Gtk.Align.CENTER,
+            css_classes: ['flat'],
+        });
+        reset.connect('clicked', () => {
+            s.reset(key);
+            load();
+        });
+        row.add_suffix(reset);
+        row.add_suffix(btn);
+        row.activatable_widget = btn;
+        return row;
     }
 }

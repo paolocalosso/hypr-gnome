@@ -1,4 +1,5 @@
-/* Hypr Paper — palette gruvbox (accento giallo #fabd2f, blu #83a598) */
+/* Hypr Paper — palette gruvbox. Bordo finestra e colore di evidenziazione
+   sono configurabili dalle preferenze (stile inline, prevale su questo file). */
 
 .hp-overlay {
   background-color: rgba(0, 0, 0, 0.45);
@@ -35,7 +36,7 @@
   border: 2px solid rgba(235, 219, 178, 0.12);
   transition-duration: 160ms;
 }
-.hp-mon:hover { border-color: rgba(131, 165, 152, 0.8); }
+.hp-mon:hover { border-color: rgba(235, 219, 178, 0.45); }
 .hp-mon:checked { border-color: #fabd2f; }
 
 .hp-mon-num {
@@ -57,7 +58,7 @@
   font-weight: 700;
   transition-duration: 160ms;
 }
-.hp-all:hover { background-color: rgba(131, 165, 152, 0.25); }
+.hp-all:hover { background-color: rgba(235, 219, 178, 0.18); }
 .hp-all:checked {
   color: #1d2021;
   background-color: #fabd2f;

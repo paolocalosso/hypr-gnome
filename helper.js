@@ -33,6 +33,24 @@ function thumbs(job) {
     }
 }
 
+// Immagini a misura di monitor per l'effetto di comparsa
+function covers(job) {
+    const cache = new Map();
+    for (const {src, dest, w, h} of job.items) {
+        try {
+            let pb = cache.get(src);
+            if (!pb) {
+                pb = load(src);
+                cache.set(src, pb);
+            }
+            cover(pb, w, h).savev(dest, 'jpeg', ['quality'], ['92']);
+            print(`cover ${dest}`);
+        } catch (e) {
+            printerr(`cover failed ${src}: ${e.message}`);
+        }
+    }
+}
+
 function compose(job) {
     const canvas = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, false, 8, job.width, job.height);
     canvas.fill(0x000000ff);
@@ -54,6 +72,8 @@ const [, bytes] = GLib.file_get_contents(System.programArgs[0]);
 const job = JSON.parse(new TextDecoder().decode(bytes));
 if (job.mode === 'thumbs')
     thumbs(job);
+else if (job.mode === 'covers')
+    covers(job);
 else if (job.mode === 'compose')
     compose(job);
 else

@@ -19,6 +19,35 @@
       <default>300</default>
       <summary>Larghezza delle anteprime nel carosello</summary>
     </key>
+    <key name="panel-border-width" type="i">
+      <range min="0" max="12"/>
+      <default>1</default>
+      <summary>Spessore del bordo della finestra di scelta</summary>
+    </key>
+    <key name="panel-border-color" type="s">
+      <default>'rgba(235,219,178,0.10)'</default>
+      <summary>Colore del bordo della finestra di scelta</summary>
+    </key>
+    <key name="highlight-color" type="s">
+      <default>'#fabd2f'</default>
+      <summary>Colore che evidenzia l'anteprima e il monitor selezionati</summary>
+    </key>
+    <key name="transition-effect" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="fade"/>
+        <choice value="zoom"/>
+        <choice value="wipe"/>
+        <choice value="center"/>
+      </choices>
+      <default>'zoom'</default>
+      <summary>Effetto di comparsa del nuovo sfondo</summary>
+    </key>
+    <key name="transition-duration" type="i">
+      <range min="150" max="3000"/>
+      <default>700</default>
+      <summary>Durata dell'effetto di comparsa (ms)</summary>
+    </key>
     <key name="show-indicator" type="b">
       <default>true</default>
       <summary>Mostra l'icona nella barra</summary>

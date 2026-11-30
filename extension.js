@@ -40,6 +40,37 @@ function exists(path) {
     return GLib.file_test(path, GLib.FileTest.EXISTS);
 }
 
+// "#rgb", "#rrggbb", "#rrggbbaa", "rgb(...)", "rgba(...)" → [r, g, b, a]
+function parseColor(str, fallback = [250, 189, 47, 1]) {
+    const t = (str ?? '').trim();
+    let m = t.match(/^#([0-9a-f]{3,8})$/i);
+    if (m) {
+        let h = m[1];
+        if (h.length === 3 || h.length === 4)
+            h = [...h].map(c => c + c).join('');
+        if (h.length !== 6 && h.length !== 8)
+            return fallback;
+        const n = i => parseInt(h.slice(i, i + 2), 16);
+        return [n(0), n(2), n(4), h.length === 8 ? n(6) / 255 : 1];
+    }
+    m = t.match(/^rgba?\(([^)]+)\)$/i);
+    if (m) {
+        const p = m[1].split(',').map(x => parseFloat(x));
+        if (p.length >= 3 && p.slice(0, 3).every(Number.isFinite))
+            return [p[0], p[1], p[2], Number.isFinite(p[3]) ? p[3] : 1];
+    }
+    return fallback;
+}
+
+function css(c, alphaMul = 1) {
+    const [r, g, b, a] = c;
+    return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${(a * alphaMul).toFixed(3)})`;
+}
+
+function isLight(c) {
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] > 150;
+}
+
 // Monitor ordinati da sinistra a destra (1 = il più a sinistra)
 function sortedMonitors() {
     return [...Main.layoutManager.monitors].sort((a, b) => a.x - b.x || a.y - b.y);
@@ -242,11 +273,15 @@ class WallpaperBackend {
 // ───────────────────────────── picker UI ─────────────────────────────
 
 class Picker {
-    constructor(backend, settings, onClosed) {
+    constructor(backend, settings, onClosed, onApply) {
         this._backend = backend;
         this._settings = settings;
         this._onClosed = onClosed;
+        this._onApply = onApply ?? ((p, t) => backend.assign(p, t));
         this._radius = settings.get_int('corner-radius');
+        this._hl = parseColor(settings.get_string('highlight-color'));
+        this._borderW = settings.get_int('panel-border-width');
+        this._borderC = parseColor(settings.get_string('panel-border-color'), [235, 219, 178, 0.10]);
         this._tw = settings.get_int('thumb-width');
         this._th = Math.round(this._tw * 9 / 16);
         this._images = backend.listImages();
@@ -299,7 +334,9 @@ class Picker {
         this._panel = new St.BoxLayout({
             style_class: 'hp-panel',
             orientation: Clutter.Orientation.VERTICAL,
-            style: `border-radius: ${this._radius + 10}px;`,
+            style: `border-radius: ${this._radius + 10}px; ` + (this._borderW > 0
+                ? `border: ${this._borderW}px solid ${css(this._borderC)};`
+                : 'border-width: 0px;'),
             reactive: true,
         });
         this._bin.set_child(this._panel);
@@ -341,10 +378,10 @@ class Picker {
                 this._applySelected();
             });
             b.connect('notify::hover', () => {
-                if (b.hover && i !== this._sel)
-                    b.ease({opacity: 230, duration: 120});
-                else if (i !== this._sel)
-                    b.ease({opacity: 150, duration: 120});
+                if (i === this._sel)
+                    return;
+                b.ease({opacity: b.hover ? 230 : 150, duration: 120});
+                this._paintThumb(i);
             });
             this._strip.add_child(b);
             return b;
@@ -425,6 +462,8 @@ class Picker {
             const active = this._target === -1 || this._target === i;
             const path = active && preview ? preview : this._backend.currentFor(this._mons[i], i);
             let style = `border-radius: ${r}px;`;
+            if (active)
+                style += ` border-color: ${css(this._hl)};`;
             if (path) {
                 const img = this._images.find(x => x.path === path);
                 const src = img && exists(img.thumb) ? img.thumb : path;
@@ -433,9 +472,13 @@ class Picker {
             b.style = style;
             active ? b.add_style_pseudo_class('checked') : b.remove_style_pseudo_class('checked');
         });
-        this._target === -1
-            ? this._allButton.add_style_pseudo_class('checked')
-            : this._allButton.remove_style_pseudo_class('checked');
+        if (this._target === -1) {
+            this._allButton.add_style_pseudo_class('checked');
+            this._allButton.style = `background-color: ${css(this._hl)}; color: ${isLight(this._hl) ? '#1d2021' : '#ebdbb2'};`;
+        } else {
+            this._allButton.remove_style_pseudo_class('checked');
+            this._allButton.style = null;
+        }
     }
 
     _setTarget(t) {
@@ -455,6 +498,7 @@ class Picker {
         this._thumbs.forEach((b, j) => {
             const on = j === this._sel;
             on ? b.add_style_pseudo_class('checked') : b.remove_style_pseudo_class('checked');
+            this._paintThumb(j);
             b.ease({
                 scale_x: on ? 1.12 : 0.9,
                 scale_y: on ? 1.12 : 0.9,
@@ -469,14 +513,28 @@ class Picker {
         this._refreshMonitors();
     }
 
+    _paintThumb(i) {
+        const b = this._thumbs[i];
+        const img = this._images[i];
+        if (!b || !img)
+            return;
+        let st = `border-radius: ${this._radius}px;`;
+        if (img.ready) {
+            b.remove_style_class_name('hp-thumb-loading');
+            st = `background-image: url("${uriOf(img.thumb)}"); ${st}`;
+        }
+        if (i === this._sel)
+            st += ` border-color: ${css(this._hl)}; box-shadow: 0 10px 28px ${css(this._hl, 0.28)};`;
+        else if (b.hover)
+            st += ` border-color: ${css(this._hl, 0.55)};`;
+        b.style = st;
+    }
+
     async _loadThumbs() {
         const paint = () => {
             this._images.forEach((img, i) => {
-                if (!exists(img.thumb))
-                    return;
-                const b = this._thumbs[i];
-                b.remove_style_class_name('hp-thumb-loading');
-                b.style = `background-image: url("${uriOf(img.thumb)}"); border-radius: ${this._radius}px;`;
+                img.ready = exists(img.thumb);
+                this._paintThumb(i);
             });
             this._refreshMonitors();
         };
@@ -497,7 +555,7 @@ class Picker {
         const target = this._target;
         this.close();
         try {
-            await this._backend.assign(img.path, target);
+            await this._onApply(img.path, target);
         } catch (e) {
             Main.notifyError('Hypr Paper', `Impossibile applicare lo sfondo: ${e.message}`);
         }
@@ -608,12 +666,184 @@ class Picker {
     }
 }
 
+// ───────────────────────── effetto di comparsa ─────────────────────────
+//
+// L'immagine scelta compare sopra lo sfondo attuale (sotto le finestre),
+// poi si imposta davvero lo sfondo: GNOME fa la sua dissolvenza "sotto"
+// il livello dell'effetto, che infine sparisce senza stacchi.
+
+const GNOME_FADE_MS = 1200;     // background.js dissolve in ~1 s
+
+class WallpaperFx {
+    constructor(backend, settings) {
+        this._backend = backend;
+        this._settings = settings;
+        this._fxDir = mkdirp(GLib.build_filenamev([backend.cacheDir, 'fx']));
+        this._layers = new Set();
+        this._timeouts = new Set();
+        this._queue = Promise.resolve();
+        this._alive = true;
+    }
+
+    // serializza le applicazioni: una alla volta, nell'ordine
+    apply(path, target) {
+        const run = this._queue.then(() => this._run(path, target));
+        this._queue = run.catch(() => {});
+        return run;
+    }
+
+    destroy() {
+        this._alive = false;
+        this._timeouts.forEach(id => GLib.source_remove(id));
+        this._timeouts.clear();
+        [...this._layers].forEach(l => l.destroy());
+        this._layers.clear();
+    }
+
+    _wait(ms) {
+        return new Promise(resolve => {
+            const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                this._timeouts.delete(id);
+                resolve();
+                return GLib.SOURCE_REMOVE;
+            });
+            this._timeouts.add(id);
+        });
+    }
+
+    async _run(path, target) {
+        const effect = this._settings.get_string('transition-effect');
+        const dur = this._settings.get_int('transition-duration');
+        const group = Main.layoutManager._backgroundGroup;
+        const mons = sortedMonitors();
+        const targets = mons.map((m, i) => ({m, i})).filter(({i}) => target === -1 || target === i);
+
+        if (effect === 'none' || !group || !targets.length) {
+            await this._backend.assign(path, target);
+            return;
+        }
+
+        // prepara (nell'helper, fuori dal compositor) un'immagine a misura di monitor
+        let mtime = 0;
+        try {
+            mtime = Gio.File.new_for_path(path).query_info('time::modified', 0, null)
+                .get_attribute_uint64('time::modified');
+        } catch (_) {}
+        const items = [];
+        const jobs = targets.map(({m}) => {
+            const sc = m.geometry_scale ?? 1;
+            const w = Math.round(m.width * sc), h = Math.round(m.height * sc);
+            const hash = GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, `${path}:${mtime}:${w}x${h}`, -1);
+            const dest = GLib.build_filenamev([this._fxDir, `${hash}.jpg`]);
+            if (!exists(dest) && !items.some(x => x.dest === dest))
+                items.push({src: path, dest, w, h});
+            return {m, dest};
+        });
+        if (items.length) {
+            try {
+                await this._backend._run({mode: 'covers', items});
+            } catch (e) {
+                console.warn(`[hypr-paper] effetto: ${e.message}`);
+            }
+        }
+        if (!this._alive)
+            return;
+
+        const ready = jobs.filter(j => exists(j.dest));
+        if (!ready.length) {
+            await this._backend.assign(path, target);
+            return;
+        }
+
+        const layers = ready.map((j, k) => this._play(group, j, effect, dur, k * 90));
+        await Promise.all(layers.map(l => l.done));
+        if (!this._alive)
+            return;
+
+        try {
+            await this._backend.assign(path, target);
+        } finally {
+            if (this._alive)
+                await this._wait(GNOME_FADE_MS);
+            layers.forEach(({actor}) => {
+                if (!this._layers.has(actor))
+                    return;
+                actor.ease({
+                    opacity: 0,
+                    duration: 300,
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                    onStopped: () => actor.destroy(),
+                });
+            });
+            this._cleanup(new Set(ready.map(j => j.dest)));
+        }
+    }
+
+    _play(group, {m, dest}, effect, dur, delay) {
+        const clip = new St.Widget({
+            x: m.x, y: m.y, width: m.width, height: m.height,
+            clip_to_allocation: true,
+        });
+        const img = new St.Widget({
+            width: m.width, height: m.height,
+            style: `background-image: url("${uriOf(dest)}"); background-size: cover;`,
+            pivot_point: new Graphene.Point({x: 0.5, y: 0.5}),
+        });
+        clip.add_child(img);
+        group.add_child(clip);      // in cima agli sfondi, sotto le finestre
+        this._layers.add(clip);
+        clip.connect('destroy', () => this._layers.delete(clip));
+
+        const done = new Promise(resolve => {
+            const base = {duration: dur, delay, onStopped: () => resolve()};
+            switch (effect) {
+            case 'fade':
+                img.opacity = 0;
+                img.ease({...base, opacity: 255, mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD});
+                break;
+            case 'wipe':
+                clip.width = 0;
+                clip.ease({...base, width: m.width, mode: Clutter.AnimationMode.EASE_IN_OUT_CUBIC});
+                break;
+            case 'center': {
+                const mode = Clutter.AnimationMode.EASE_IN_OUT_CUBIC;
+                clip.x = m.x + Math.round(m.width / 2);
+                clip.width = 0;
+                img.translation_x = -Math.round(m.width / 2);
+                img.ease({translation_x: 0, duration: dur, delay, mode});
+                clip.ease({...base, x: m.x, width: m.width, mode});
+                break;
+            }
+            default: // zoom
+                img.opacity = 0;
+                img.scale_x = img.scale_y = 1.12;
+                img.ease({...base, opacity: 255, scale_x: 1, scale_y: 1, mode: Clutter.AnimationMode.EASE_OUT_EXPO});
+            }
+        });
+        return {actor: clip, done};
+    }
+
+    _cleanup(keep) {
+        try {
+            const en = Gio.File.new_for_path(this._fxDir).enumerate_children('standard::name', 0, null);
+            let info;
+            while ((info = en.next_file(null))) {
+                const p = GLib.build_filenamev([this._fxDir, info.get_name()]);
+                if (!keep.has(p))
+                    Gio.File.new_for_path(p).delete(null);
+            }
+            en.close(null);
+        } catch (_) {}
+    }
+}
+
 // ───────────────────────────── estensione ─────────────────────────────
 
 export default class HyprPaperExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._backend = new WallpaperBackend(this);
+        this._fx = new WallpaperFx(this._backend, this._settings);
 
         Main.wm.addKeybinding('toggle-picker', this._settings,
             Meta.KeyBindingFlags.NONE,
@@ -641,6 +871,8 @@ export default class HyprPaperExtension extends Extension {
         Main.wm.removeKeybinding('toggle-picker');
         this._picker?.destroyNow();
         this._picker = null;
+        this._fx?.destroy();
+        this._fx = null;
         this._indicator?.destroy();
         this._indicator = null;
         this._settingsIds?.forEach(id => this._settings.disconnect(id));
@@ -660,7 +892,9 @@ export default class HyprPaperExtension extends Extension {
         }
         if (Main.overview.visible)
             Main.overview.hide();
-        this._picker = new Picker(this._backend, this._settings, () => (this._picker = null));
+        this._picker = new Picker(this._backend, this._settings,
+            () => (this._picker = null),
+            (path, target) => this._fx.apply(path, target));
     }
 
     _syncIndicator() {
