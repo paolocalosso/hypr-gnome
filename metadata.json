@@ -1,0 +1,9 @@
+{
+  "uuid": "hypr-paper@oprtorino.net",
+  "name": "Hypr Paper",
+  "description": "Wallpaper picker in stile Hyprland: carosello di anteprime con angoli arrotondati e sfondo diverso per ogni monitor (spanned).",
+  "shell-version": ["48", "49", "50", "51"],
+  "settings-schema": "org.gnome.shell.extensions.hypr-paper",
+  "url": "https://oprtorino.net",
+  "version-name": "0.1.0"
+}
