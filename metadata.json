@@ -5,5 +5,5 @@
   "shell-version": ["50", "51"],
   "settings-schema": "org.gnome.shell.extensions.menu-switch-animation",
   "url": "https://oprtorino.net",
-  "version": 3
+  "version": 4
 }

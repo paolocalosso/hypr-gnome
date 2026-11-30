@@ -87,6 +87,10 @@ export default class MenuSwitchAnimationPrefs extends ExtensionPreferences {
             'Percento; 100 vuol dire nessuno zoom (Classico, Popin)', 10, 100, 1);
         group.add(scaleRow);
 
+        const gapRow = this._spin(settings, 'gap', 'Distanza dalla barra',
+            'Pixel tra il menù e la barra; -1 usa quella del tema', -1, 40, 1);
+        group.add(gapRow);
+
         // curva: preset + campo libero + anteprima
         const arcRow = new Adw.SwitchRow({
             title: 'Anche ArcMenu',
@@ -158,6 +162,7 @@ export default class MenuSwitchAnimationPrefs extends ExtensionPreferences {
                 duration: settings.get_int('duration'),
                 distance: settings.get_int('distance'),
                 scale: settings.get_int('scale'),
+                gap: settings.get_int('gap'),
                 bezier: settings.get_string('bezier'),
             };
             const synced = hypr && settings.get_boolean('sync-hypr-motion');
@@ -204,7 +209,7 @@ export default class MenuSwitchAnimationPrefs extends ExtensionPreferences {
         const button = new Gtk.Button({label: 'Ripristina valori predefiniti', halign: Gtk.Align.CENTER});
         button.add_css_class('pill');
         button.connect('clicked', () => {
-            ['style', 'duration', 'distance', 'scale', 'bezier', 'include-arcmenu', 'sync-hypr-motion', 'sync-duration']
+            ['style', 'duration', 'distance', 'scale', 'gap', 'bezier', 'include-arcmenu', 'sync-hypr-motion', 'sync-duration']
                 .forEach(k => settings.reset(k));
         });
         reset.add(button);
@@ -321,7 +326,8 @@ class MenuPreview extends Gtk.DrawingArea {
 
             // menù appeso sotto la barra, scalato dal bordo superiore
             const mw = Math.min(110, areaW * 0.7) * s, mh = 90 * s;
-            const cx = areaX + areaW / 2, top = 32 + ty;
+            const gap = Math.max(0, this._p.gap ?? 4);
+            const cx = areaX + areaW / 2, top = 26 + gap + ty;
             cr.setSourceRGBA(0.51, 0.65, 0.6, alpha);
             roundedRect(cr, cx - mw / 2, top, mw, mh, 10 * s);
             cr.fill();

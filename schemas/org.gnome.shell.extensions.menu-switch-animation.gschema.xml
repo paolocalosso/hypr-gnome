@@ -33,6 +33,12 @@
       <default>'0.33, 1, 0.68, 1'</default>
       <summary>Curva bezier (x1, y1, x2, y2), come in Hypr Motion</summary>
     </key>
+    <key type="i" name="gap">
+      <range min="-1" max="40"/>
+      <default>8</default>
+      <summary>Distanza tra il menù e la barra, in pixel</summary>
+      <description>-1 = quella del tema (-boxpointer-gap).</description>
+    </key>
     <key type="b" name="include-arcmenu">
       <default>true</default>
       <summary>Anima anche i menù di ArcMenu</summary>

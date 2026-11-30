@@ -46,6 +46,20 @@ const EASING_TO_BEZIER = {
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
 
+// Distanza menù-barra: è la proprietà di tema -boxpointer-gap, che BoxPointer
+// legge in _reposition(). La scriviamo nello stile in linea del BoxPointer,
+// togliendo e rimettendo solo la nostra dichiarazione, così uno stile messo
+// da altri resta com'è.
+const GAP_RE = /\s*-boxpointer-gap\s*:[^;]*;?/g;
+
+function setGap(actor, gap) {
+    const base = (actor.get_style() ?? '').replace(GAP_RE, '').trim();
+    let style = base;
+    if (gap >= 0)
+        style = `${base}${base && !base.endsWith(';') ? ';' : ''} -boxpointer-gap: ${gap}px;`.trim();
+    actor.set_style(style || null);
+}
+
 // I menù di ArcMenu: il menù principale (ArcMenuArcMenu) e il menù
 // contestuale del pulsante (ArcMenuArcMenuContextMenu).
 const isArcMenu = menu => !!menu?.constructor?.name?.startsWith('ArcMenuArcMenu');
@@ -66,6 +80,8 @@ export default class MenuSwitchAnimation extends Extension {
             this._settings.connect('changed', (_s, key) => {
                 if (key === 'sync-hypr-motion')
                     this._updateHyprLink();
+                if (key === 'gap')
+                    this._wrapped?.forEach((_ids, menu) => this._applyGap(menu));
                 this._loadParams();
             }),
         ];
@@ -123,6 +139,9 @@ export default class MenuSwitchAnimation extends Extension {
         }
         for (const [menu, ids] of this._wrapped) {
             delete menu.open;
+            try {
+                setGap(menu._boxPointer, -1);
+            } catch {}
             try {
                 ids.forEach(id => menu.disconnect(id));
             } catch {}
@@ -209,6 +228,8 @@ export default class MenuSwitchAnimation extends Extension {
         // open(animate): animate è una BoxPointer.PopupAnimation (FULL,
         // FADE...) o NONE/false quando non si vuole animazione
         menu.open = function (animate) {
+            // prima di aprire, così la posizione la calcola già con la distanza
+            self._applyGap(this);
             if (isArcMenu(this) && !self._settings.get_boolean('include-arcmenu'))
                 return original.call(this, animate);
 
@@ -234,6 +255,16 @@ export default class MenuSwitchAnimation extends Extension {
             }),
         ];
         this._wrapped.set(menu, ids);
+        this._applyGap(menu);
+    }
+
+    // gap -1: quella del tema
+    _applyGap(menu) {
+        try {
+            setGap(menu._boxPointer, this._settings.get_int('gap'));
+        } catch (e) {
+            console.warn(`menu-switch-animation: gap: ${e.message}`);
+        }
     }
 
     _animate(menu) {
