@@ -1,9 +1,12 @@
-// Hypr Motion — Hyprland-style open/close window animations for GNOME Shell 51.
+// Hypr Motion — Hyprland-style window animations for GNOME Shell 51:
+// open, close, minimize/unminimize and maximize/resize.
 //
-// How it hooks in: GNOME Shell connects its own 'map' and 'destroy' handlers
-// on global.window_manager with .bind(), so they can't be overridden. We block
-// those two handlers and connect ours instead. For every window we don't
+// How it hooks in: GNOME Shell connects its own handlers on
+// global.window_manager with .bind(), so they can't be overridden. We block
+// the handlers we replace and connect ours instead. For every window we don't
 // animate we call the original method unchanged, so behaviour stays identical.
+// We reuse GNOME's own bookkeeping (_minimizing, _resizing, *Done methods),
+// so 'kill-window-effects' keeps working.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -17,11 +20,17 @@ import {WindowManager} from 'resource:///org/gnome/shell/ui/windowManager.js';
 
 import {makeBezier, parseBezier} from './bezier.js';
 
-const FALLBACK_OPEN = '0.05, 0.9, 0.1, 1.05';
-const FALLBACK_CLOSE = '0.4, 0, 0.2, 1';
+const FALLBACK = {
+    open: '0.05, 0.9, 0.1, 1.05',
+    close: '0.4, 0, 0.2, 1',
+    minimize: '0.16, 1, 0.3, 1',
+    unminimize: '0.05, 0.9, 0.1, 1.05',
+    maximize: '0.05, 0.9, 0.1, 1.05',
+};
 const NORMAL = Meta.WindowType.NORMAL;
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
+const lerp = (a, b, t) => a + (b - a) * t;
 
 function resetActor(actor) {
     actor.opacity = 255;
@@ -80,44 +89,65 @@ export default class HyprMotionExtension extends Extension {
         this._settings = this.getSettings();
         this._wm = Main.wm;
         this._shellwm = global.window_manager;
-        this._tweens = new Map(); // actor -> {tween, kind}
+        // actor -> {tween, kind, reset(), finish()}
+        //   reset:  visual cleanup only (GNOME is completing the effect)
+        //   finish: cleanup + tell Mutter the effect is complete
+        this._tweens = new Map();
         this._injections = new InjectionManager();
 
         this._loadCurves();
         this._settings.connectObject('changed', () => this._loadCurves(), this);
 
         // Original (unbound) methods we delegate to.
-        this._origMap = WindowManager.prototype._mapWindow;
-        this._origDestroy = WindowManager.prototype._destroyWindow;
+        const proto = WindowManager.prototype;
+        this._orig = {
+            map: proto._mapWindow,
+            destroy: proto._destroyWindow,
+            minimize: proto._minimizeWindow,
+            unminimize: proto._unminimizeWindow,
+            sizeChanged: proto._sizeChangedWindow,
+        };
 
         this._hooks = [];
-        this._hook('map', (shellwm, actor) => this._onMap(shellwm, actor));
-        this._hook('destroy', (shellwm, actor) => this._onDestroy(shellwm, actor));
+        this._hook('map', (wm, a) => this._onMap(wm, a));
+        this._hook('destroy', (wm, a) => this._onDestroy(wm, a));
+        this._hook('minimize', (wm, a) => this._onMinimize(wm, a));
+        this._hook('unminimize', (wm, a) => this._onUnminimize(wm, a));
+        this._hook('size-changed', (wm, a) => this._onSizeChanged(wm, a));
 
-        // A forced end of effects (window maximized mid-animation, etc.).
+        // A forced end of effects. GNOME's own handler (connected earlier)
+        // has already completed map/destroy/minimize/resize through the
+        // *Done methods below; we finish whatever is left (e.g. unminimize).
         this._killId = this._shellwm.connect('kill-window-effects',
-            (shellwm, actor) => this._cancel(actor, true));
+            (shellwm, actor) => this._finish(actor));
 
-        // If GNOME completes a destroy on its own (kill-window-effects calls
-        // this), stop our tween first so we never touch a dead actor.
+        // When GNOME completes an effect on its own, stop our tween first so
+        // we never touch a dead actor or fight over its transforms.
         const ext = this;
-        this._injections.overrideMethod(this._wm, '_destroyWindowDone', orig =>
-            function (shellwm, actor) {
-                ext._cancel(actor, false);
-                return orig.call(this, shellwm, actor);
+        for (const name of ['_destroyWindowDone', '_minimizeWindowDone',
+            '_unminimizeWindowDone', '_sizeChangeWindowDone']) {
+            this._injections.overrideMethod(this._wm, name, orig =>
+                function (shellwm, actor) {
+                    ext._cancel(actor);
+                    return orig.call(this, shellwm, actor);
+                });
+        }
+
+        // A new size change while our morph is still running (e.g. maximize
+        // then immediately unmaximize): complete the running one cleanly
+        // before GNOME takes the new snapshot, so we never drive a dead clone.
+        this._injections.overrideMethod(this._wm, '_prepareAnimationInfo', orig =>
+            function (shellwm, actor, ...args) {
+                if (ext._tweens?.get(actor)?.kind === 'maximize')
+                    ext._finish(actor);
+                return orig.call(this, shellwm, actor, ...args);
             });
     }
 
     disable() {
         // Finish every running animation in a consistent state.
-        for (const [actor, {tween, kind}] of [...this._tweens]) {
-            this._tweens.delete(actor);
-            tween.stop(false);
-            if (kind === 'open')
-                resetActor(actor);
-            else
-                this._wm._destroyWindowDone(this._shellwm, actor);
-        }
+        for (const actor of [...this._tweens.keys()])
+            this._finish(actor);
         this._tweens = null;
 
         this._injections.clear();
@@ -129,6 +159,7 @@ export default class HyprMotionExtension extends Extension {
             GObject.signal_handler_unblock(this._shellwm, original);
         }
         this._hooks = null;
+        this._orig = null;
 
         this._settings.disconnectObject(this);
         this._settings = null;
@@ -148,10 +179,12 @@ export default class HyprMotionExtension extends Extension {
     }
 
     _loadCurves() {
-        const curve = (key, fallback) =>
-            makeBezier(parseBezier(this._settings.get_string(key)) ?? parseBezier(fallback));
-        this._openCurve = curve('open-bezier', FALLBACK_OPEN);
-        this._closeCurve = curve('close-bezier', FALLBACK_CLOSE);
+        this._curves = {};
+        for (const [kind, fallback] of Object.entries(FALLBACK)) {
+            this._curves[kind] = makeBezier(
+                parseBezier(this._settings.get_string(`${kind}-bezier`)) ??
+                parseBezier(fallback));
+        }
     }
 
     // Is this window ours to animate with the chosen style? (Pure check:
@@ -166,12 +199,22 @@ export default class HyprMotionExtension extends Extension {
         return true;
     }
 
+    _run(actor, kind, apply, {reset, finish}) {
+        const tween = new Tween(actor, this._settings.get_int(`${kind}-duration`),
+            this._curves[kind], apply, () => {
+                this._tweens.delete(actor);
+                finish();
+            });
+        this._tweens.set(actor, {tween, kind, reset, finish});
+        return tween;
+    }
+
     // ---- open ---------------------------------------------------------
 
     _onMap(shellwm, actor) {
         const style = this._settings.get_string('open-style');
         if (!this._wantsAnimation(actor, style)) {
-            this._callOrig(this._origMap, shellwm, actor);
+            this._callOrig(this._orig.map, shellwm, actor);
             return;
         }
 
@@ -180,18 +223,14 @@ export default class HyprMotionExtension extends Extension {
         // Let GNOME do its bookkeeping (window-type tracking, dimming) and
         // complete the map immediately, without its own animation.
         this._wm._skippedActors.add(actor);
-        this._callOrig(this._origMap, shellwm, actor);
+        this._callOrig(this._orig.map, shellwm, actor);
 
         if (!animate)
             return;
 
         const effect = this._effect(style, actor);
-        const tween = new Tween(actor, this._settings.get_int('open-duration'),
-            this._openCurve, effect, () => {
-                this._tweens.delete(actor);
-                resetActor(actor);
-            });
-        this._tweens.set(actor, {tween, kind: 'open'});
+        const done = () => resetActor(actor);
+        const tween = this._run(actor, 'open', effect, {reset: done, finish: done});
 
         effect(0); // hidden right away, no flash of the final frame
         if (Main.overview.visible) {
@@ -208,12 +247,12 @@ export default class HyprMotionExtension extends Extension {
     // ---- close --------------------------------------------------------
 
     _onDestroy(shellwm, actor) {
-        // A window closed while still opening: drop the open animation.
-        this._cancel(actor, true);
+        // Closed while opening / minimizing / resizing: end that first.
+        this._finish(actor);
 
         const style = this._settings.get_string('close-style');
         if (!this._wantsAnimation(actor, style)) {
-            this._callOrig(this._origDestroy, shellwm, actor);
+            this._callOrig(this._orig.destroy, shellwm, actor);
             return;
         }
 
@@ -221,7 +260,7 @@ export default class HyprMotionExtension extends Extension {
             // Not animatable (overview open, hidden workspace...): let GNOME
             // destroy it right away, skipping its animation as well.
             this._wm._skippedActors.add(actor);
-            this._callOrig(this._origDestroy, shellwm, actor);
+            this._callOrig(this._orig.destroy, shellwm, actor);
             return;
         }
 
@@ -230,13 +269,127 @@ export default class HyprMotionExtension extends Extension {
         this._wm._destroying.add(actor);
 
         const effect = this._effect(style, actor);
-        const tween = new Tween(actor, this._settings.get_int('close-duration'),
-            this._closeCurve, e => effect(1 - e), () => {
-                this._tweens.delete(actor);
-                this._wm._destroyWindowDone(shellwm, actor);
-            });
-        this._tweens.set(actor, {tween, kind: 'close'});
+        this._run(actor, 'close', e => effect(1 - e), {
+            reset: () => {},
+            finish: () => this._wm._destroyWindowDone(shellwm, actor),
+        }).start();
+    }
+
+    // ---- minimize / unminimize ---------------------------------------
+
+    _onMinimize(shellwm, actor) {
+        this._finish(actor); // e.g. still opening or unminimizing
+
+        const style = this._settings.get_string('minimize-style');
+        if (!this._wantsAnimation(actor, style)) {
+            this._callOrig(this._orig.minimize, shellwm, actor);
+            return;
+        }
+        if (!this._wm._shouldAnimateActor(actor, [NORMAL])) {
+            shellwm.completed_minimize(actor);
+            return;
+        }
+
+        this._wm._minimizing.add(actor);
+        const effect = this._effect(style, actor);
+        this._run(actor, 'minimize', e => effect(1 - e), {
+            reset: () => resetActor(actor),
+            finish: () => {
+                resetActor(actor);
+                this._wm._minimizeWindowDone(shellwm, actor);
+            },
+        }).start();
+    }
+
+    _onUnminimize(shellwm, actor) {
+        this._finish(actor); // e.g. restored while still minimizing
+
+        let style = this._settings.get_string('unminimize-style');
+        if (style === 'same')
+            style = this._settings.get_string('minimize-style');
+        if (!this._wantsAnimation(actor, style)) {
+            this._callOrig(this._orig.unminimize, shellwm, actor);
+            return;
+        }
+        if (!this._wm._shouldAnimateActor(actor, [NORMAL])) {
+            shellwm.completed_unminimize(actor);
+            return;
+        }
+
+        this._wm._unminimizing.add(actor);
+        const effect = this._effect(style, actor);
+        effect(0);
+        // A minimized actor is hidden: show it now (as GNOME does), or the
+        // whole animation runs invisible and the window just pops in at
+        // the end.
+        actor.show();
+        this._run(actor, 'unminimize', effect, {
+            reset: () => resetActor(actor),
+            finish: () => {
+                resetActor(actor);
+                this._wm._unminimizeWindowDone(shellwm, actor);
+            },
+        }).start();
+    }
+
+    // ---- maximize / unmaximize / tiling / fullscreen ----------------
+    //
+    // GNOME's 'size-change' handler (left untouched) freezes the actor and
+    // takes a snapshot of the old frame. On 'size-changed' we morph from the
+    // old rect to the new one: the snapshot fades out on top while the live
+    // window grows underneath, both kept at exactly the same visual size.
+
+    _onSizeChanged(shellwm, actor) {
+        const info = actor.__animationInfo;
+        const style = this._settings.get_string('maximize-style');
+        if (!info || this._wm._resizing.has(actor) ||
+            !this._wantsAnimation(actor, style)) {
+            this._callOrig(this._orig.sizeChanged, shellwm, actor);
+            return;
+        }
+
+        const clone = info.clone;
+        const src = info.oldRect;
+        const dst = actor.meta_window.get_frame_rect();
+        if (dst.width <= 0 || dst.height <= 0) {
+            this._callOrig(this._orig.sizeChanged, shellwm, actor);
+            return;
+        }
+
+        this._wm._resizePending.delete(actor);
+        this._wm._resizing.add(actor);
+        Main.uiGroup.add_child(clone);
+
+        const fadeK = 100 / Math.max(1, this._settings.get_int('maximize-fade-percent'));
+        const apply = e => {
+            const x = lerp(src.x, dst.x, e);
+            const y = lerp(src.y, dst.y, e);
+            const w = Math.max(1, lerp(src.width, dst.width, e));
+            const h = Math.max(1, lerp(src.height, dst.height, e));
+
+            clone.set_position(x, y);
+            clone.scale_x = w / src.width;
+            clone.scale_y = h / src.height;
+            clone.opacity = Math.round((1 - clamp01(e * fadeK)) * 255);
+
+            actor.translation_x = x - dst.x;
+            actor.translation_y = y - dst.y;
+            actor.scale_x = w / dst.width;
+            actor.scale_y = h / dst.height;
+        };
+
+        const tween = this._run(actor, 'maximize', apply, {
+            reset: () => {},
+            finish: () => this._wm._sizeChangeWindowDone(shellwm, actor),
+        });
         tween.start();
+
+        // Unfreeze now, so the scale applies to the new texture size
+        // (same as GNOME does right after starting its ease).
+        if (actor.__animationInfo) {
+            actor.thaw();
+            actor.__animationInfo.frozen = false;
+        }
     }
 
     // ---- shared -------------------------------------------------------
@@ -250,14 +403,24 @@ export default class HyprMotionExtension extends Extension {
         }
     }
 
-    _cancel(actor, reset) {
+    // GNOME is completing the effect itself: just stop and clean up visuals.
+    _cancel(actor) {
         const entry = this._tweens?.get(actor);
         if (!entry)
             return;
         this._tweens.delete(actor);
         entry.tween.stop(false);
-        if (reset && entry.kind === 'open')
-            resetActor(actor);
+        entry.reset();
+    }
+
+    // End our animation now and complete it towards Mutter.
+    _finish(actor) {
+        const entry = this._tweens?.get(actor);
+        if (!entry)
+            return;
+        this._tweens.delete(actor);
+        entry.tween.stop(false);
+        entry.finish();
     }
 
     // Returns apply(v): v = how "present" the window is. 0 = hidden state,
@@ -281,6 +444,27 @@ export default class HyprMotionExtension extends Extension {
             };
         }
 
+        case 'dock': {
+            // Shrink towards the window's icon (dash/dock, if it publishes
+            // icon geometry) or towards the bottom centre of its monitor.
+            // Geometry from Mutter, not from the actor: while minimized the
+            // actor's own position/size can be stale.
+            const r = actor.meta_window.get_buffer_rect();
+            const [tx, ty, s1] = this._dockTarget(actor, r);
+            const cx = r.x + r.width / 2;
+            const cy = r.y + r.height / 2;
+            actor.set_pivot_point(0.5, 0.5);
+            return v => {
+                const s = Math.max(0.01, lerp(s1, 1, v));
+                actor.scale_x = s;
+                actor.scale_y = s;
+                actor.translation_x = (tx - cx) * (1 - v);
+                actor.translation_y = (ty - cy) * (1 - v);
+                // stays opaque for most of the trip, fades near the icon
+                actor.opacity = Math.round(clamp01(v / 0.6) * 255);
+            };
+        }
+
         case 'popin':
         default: {
             const s0 = this._settings.get_int('popin-percent') / 100;
@@ -293,6 +477,18 @@ export default class HyprMotionExtension extends Extension {
             };
         }
         }
+    }
+
+    // [centre x, centre y, final scale] for the 'dock' effect.
+    _dockTarget(actor, r) {
+        const w = Math.max(1, r.width), h = Math.max(1, r.height);
+        const [ok, geom] = actor.meta_window.get_icon_geometry();
+        if (ok && geom.width > 0 && geom.height > 0) {
+            return [geom.x + geom.width / 2, geom.y + geom.height / 2,
+                Math.min(geom.width / w, geom.height / h)];
+        }
+        const m = global.display.get_monitor_geometry(actor.meta_window.get_monitor());
+        return [m.x + m.width / 2, m.y + m.height, 0.05];
     }
 
     // Offset that puts the window just outside its nearest monitor edge.

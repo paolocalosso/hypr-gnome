@@ -15,6 +15,16 @@ const STYLES = [
     ['default', 'Animazione di GNOME'],
 ];
 
+const MINIMIZE_STYLES = [
+    ['dock', 'Dock (si rimpicciolisce verso l\'icona)'],
+    ...STYLES,
+];
+
+const MAXIMIZE_STYLES = [
+    ['morph', 'Morph (stile Hyprland windowsMove)'],
+    ['default', 'Animazione di GNOME'],
+];
+
 export default class HyprMotionPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -25,36 +35,46 @@ export default class HyprMotionPreferences extends ExtensionPreferences {
             icon_name: 'preferences-desktop-appearance-symbolic',
         });
         page.add(this._section(settings, 'open', 'Apertura finestre',
-            'Come compare una finestra nuova.'));
+            'Come compare una finestra nuova.', STYLES));
         page.add(this._section(settings, 'close', 'Chiusura finestre',
-            'Come sparisce una finestra chiusa.'));
+            'Come sparisce una finestra chiusa.', STYLES));
+        page.add(this._section(settings, 'minimize', 'Riduzione a icona',
+            'Come sparisce una finestra ridotta a icona.', MINIMIZE_STYLES));
+        page.add(this._section(settings, 'unminimize', 'Ripristino',
+            'Come ricompare una finestra ridotta a icona.',
+            [['same', 'Come la riduzione, al contrario'], ...MINIMIZE_STYLES]));
+        page.add(this._section(settings, 'maximize', 'Massimizzazione',
+            'Massimizza, ripristina, affiancamento e schermo intero.', MAXIMIZE_STYLES));
 
         const params = new Adw.PreferencesGroup({title: 'Parametri degli effetti'});
         params.add(this._spin(settings, 'popin-percent', 'Scala iniziale popin (%)',
             'Hyprland: popin 80%', 10, 100, 5));
         params.add(this._spin(settings, 'slidefade-percent', 'Distanza slidefade (%)',
             'Quota della distanza dal bordo', 0, 100, 5));
+        params.add(this._spin(settings, 'maximize-fade-percent',
+            'Dissolvenza morph (%)',
+            'Parte della massimizzazione in cui sfuma il vecchio contenuto', 1, 100, 5));
         page.add(params);
 
         window.add(page);
     }
 
-    _section(settings, prefix, title, description) {
+    _section(settings, prefix, title, description, styles) {
         const group = new Adw.PreferencesGroup({title, description});
 
         // Style
         const styleRow = new Adw.ComboRow({
             title: 'Stile',
-            model: Gtk.StringList.new(STYLES.map(s => s[1])),
+            model: Gtk.StringList.new(styles.map(s => s[1])),
         });
         const styleKey = `${prefix}-style`;
         const syncStyle = () => {
-            const i = STYLES.findIndex(s => s[0] === settings.get_string(styleKey));
+            const i = styles.findIndex(s => s[0] === settings.get_string(styleKey));
             styleRow.selected = Math.max(0, i);
         };
         syncStyle();
         styleRow.connect('notify::selected', () =>
-            settings.set_string(styleKey, STYLES[styleRow.selected][0]));
+            settings.set_string(styleKey, styles[styleRow.selected][0]));
         settings.connect(`changed::${styleKey}`, syncStyle);
         group.add(styleRow);
 
@@ -126,13 +146,34 @@ export default class HyprMotionPreferences extends ExtensionPreferences {
             css_classes: ['pill'],
         });
         play.connect('clicked', () =>
-            preview.play(settings.get_int(`${prefix}-duration`), prefix === 'close',
-                settings.get_int('popin-percent') / 100));
+            preview.play(settings.get_int(`${prefix}-duration`),
+                prefix === 'close' || prefix === 'minimize',
+                prefix === 'maximize' ? 0.6 : settings.get_int('popin-percent') / 100,
+                prefix === 'maximize'));
         box.append(play);
         previewRow.set_child(box);
         group.add(previewRow);
 
         return group;
+    }
+
+    _styleRow(settings, key, title, styles) {
+        const row = new Adw.ComboRow({
+            title,
+            model: Gtk.StringList.new(styles.map(s => s[1])),
+        });
+        const sync = () => {
+            const i = styles.findIndex(s => s[0] === settings.get_string(key));
+            row.selected = Math.max(0, i);
+        };
+        sync();
+        row.connect('notify::selected', () => {
+            const id = styles[row.selected][0];
+            if (settings.get_string(key) !== id)
+                settings.set_string(key, id);
+        });
+        settings.connect(`changed::${key}`, sync);
+        return row;
     }
 
     _spin(settings, key, title, subtitle, lower, upper, step) {
@@ -166,8 +207,9 @@ class CurvePreview extends Gtk.DrawingArea {
         this.queue_draw();
     }
 
-    play(duration, closing, startScale) {
+    play(duration, closing, startScale, morph = false) {
         this._s0 = startScale;
+        this._morph = morph;
         if (!this._curve)
             return;
         this._closing = closing;
@@ -225,7 +267,7 @@ class CurvePreview extends Gtk.DrawingArea {
             const s = this._s0 + (1 - this._s0) * v;
             const bw = 120 * s, bh = 80 * s;
             const cx = graphW + (w - graphW) / 2, cy = h / 2;
-            const alpha = Math.min(1, Math.max(0, v));
+            const alpha = this._morph ? 1 : Math.min(1, Math.max(0, v));
             cr.setSourceRGBA(0.51, 0.65, 0.6, alpha);
             roundedRect(cr, cx - bw / 2, cy - bh / 2, bw, bh, 10 * s);
             cr.fill();
