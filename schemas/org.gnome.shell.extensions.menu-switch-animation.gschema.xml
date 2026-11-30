@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.menu-switch-animation"
+          path="/org/gnome/shell/extensions/menu-switch-animation/">
+    <key type="i" name="duration">
+      <range min="0" max="1000"/>
+      <default>200</default>
+      <summary>Durata dell'animazione di apertura, in millisecondi</summary>
+    </key>
+    <key type="i" name="distance">
+      <range min="0" max="80"/>
+      <default>12</default>
+      <summary>Scorrimento iniziale, in pixel</summary>
+    </key>
+    <key type="i" name="scale">
+      <range min="50" max="100"/>
+      <default>94</default>
+      <summary>Scala iniziale, in percento</summary>
+    </key>
+    <key type="s" name="easing">
+      <choices>
+        <choice value="ease-out-quad"/>
+        <choice value="ease-out-cubic"/>
+        <choice value="ease-out-quint"/>
+        <choice value="ease-out-expo"/>
+        <choice value="ease-out-back"/>
+      </choices>
+      <default>'ease-out-cubic'</default>
+      <summary>Curva dell'animazione</summary>
+    </key>
+  </schema>
+</schemalist>
