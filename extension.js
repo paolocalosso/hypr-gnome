@@ -750,7 +750,9 @@ export default class Openbar extends Extension {
         let barKeys = ['bgcolor', 'gradient', 'gradient-direction', 'bgcolor2', 'bgalpha', 'bgalpha2', 'fgcolor', 'fgalpha', 'bcolor', 'balpha', 'bradius',
         'bordertype', 'shcolor', 'shalpha', 'iscolor', 'isalpha', 'neon', 'shadow', 'font', 'default-font', 'hcolor', 'halpha', 'heffect', 'trihcolor', 'trihalpha', 'bgcolor-wmax',
         'bgalpha-wmax', 'neon-wmax', 'boxcolor', 'boxalpha', 'autofg-bar', 'autofg-menu', 'width-top', 'width-bottom', 'width-left', 'width-right',
-        'radius-topleft', 'radius-topright', 'radius-bottomleft', 'radius-bottomright'];
+        'radius-topleft', 'radius-topright', 'radius-bottomleft', 'radius-bottomright',
+        // Local patch (OPR): Trilands corner radius per zone
+        'tri-radius-custom', 'tri-radius-left-tl', 'tri-radius-left-tr', 'tri-radius-left-br', 'tri-radius-left-bl', 'tri-radius-center-tl', 'tri-radius-center-tr', 'tri-radius-center-br', 'tri-radius-center-bl', 'tri-radius-right-tl', 'tri-radius-right-tr', 'tri-radius-right-br', 'tri-radius-right-bl'];
         let keys = [...barKeys, ...menuKeys, 'autotheme-dark', 'autotheme-light', 'autotheme-refresh', 'accent-override', 'accent-color', 'apply-menu-shell',
         'dashdock-style', 'dbgcolor', 'dbgalpha', 'dborder', 'dshadow'];
         if(keys.includes(key)) {

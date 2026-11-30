@@ -1204,6 +1204,84 @@
       <summary>Apply border width to Right side</summary>
       <description>Apply border width to Right side.</description>
     </key>
+    <!-- Local patch (OPR): Trilands corner radius per zone -->
+    <key type="b" name="tri-radius-custom">
+      <default>false</default>
+      <summary>Trilands per-zone corner radius</summary>
+      <description>Use a corner radius of its own for each corner of each Trilands zone instead of the bar Corner Radius.</description>
+    </key>
+    <key type="d" name="tri-radius-left-tl">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Left zone top-left radius</summary>
+      <description>Radius of the top-left corner of the left Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-left-tr">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Left zone top-right radius</summary>
+      <description>Radius of the top-right corner of the left Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-left-br">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Left zone bottom-right radius</summary>
+      <description>Radius of the bottom-right corner of the left Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-left-bl">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Left zone bottom-left radius</summary>
+      <description>Radius of the bottom-left corner of the left Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-center-tl">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Center zone top-left radius</summary>
+      <description>Radius of the top-left corner of the center Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-center-tr">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Center zone top-right radius</summary>
+      <description>Radius of the top-right corner of the center Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-center-br">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Center zone bottom-right radius</summary>
+      <description>Radius of the bottom-right corner of the center Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-center-bl">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Center zone bottom-left radius</summary>
+      <description>Radius of the bottom-left corner of the center Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-right-tl">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Right zone top-left radius</summary>
+      <description>Radius of the top-left corner of the right Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-right-tr">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Right zone top-right radius</summary>
+      <description>Radius of the top-right corner of the right Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-right-br">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Right zone bottom-right radius</summary>
+      <description>Radius of the bottom-right corner of the right Trilands zone, in px.</description>
+    </key>
+    <key type="d" name="tri-radius-right-bl">
+      <range min="0" max="50"/>
+      <default>30.0</default>
+      <summary>Trilands Right zone bottom-left radius</summary>
+      <description>Radius of the bottom-left corner of the right Trilands zone, in px.</description>
+    </key>
     <key type="b" name="radius-topleft">
       <default>true</default>
       <summary>Apply border radius to Top Left corner</summary>

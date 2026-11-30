@@ -276,6 +276,51 @@ class OpenbarPrefs {
         return toggleBtn;
     }
 
+    // Local patch (OPR): 3 zones x 4 corners of spin buttons for the Trilands radius
+    createTriRadiusGrid() {
+        const zones = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']];
+        const corners = [['tl', 'Top-L'], ['tr', 'Top-R'], ['br', 'Bottom-R'], ['bl', 'Bottom-L']];
+        const grid = new Gtk.Grid({
+            column_spacing: 8,
+            row_spacing: 6,
+            halign: Gtk.Align.END,
+        });
+        corners.forEach(([, title], col) => {
+            grid.attach(new Gtk.Label({label: title, css_classes: ['dim-label']}), col + 1, 0, 1, 1);
+        });
+        zones.forEach(([zone, title], row) => {
+            grid.attach(new Gtk.Label({label: title, halign: Gtk.Align.START}), 0, row + 1, 1, 1);
+            corners.forEach(([corner, cornerTitle], col) => {
+                const key = `tri-radius-${zone}-${corner}`;
+                const spin = new Gtk.SpinButton({
+                    adjustment: new Gtk.Adjustment({lower: 0, upper: 50, step_increment: 1, page_increment: 5}),
+                    digits: 0,
+                    numeric: true,
+                    width_chars: 3,
+                    tooltip_text: `${title} zone, ${cornerTitle} corner (px). Limited to half the bar height.`,
+                });
+                this._settings.bind(key, spin.adjustment, 'value', Gio.SettingsBindFlags.DEFAULT);
+                spin.connect('value-changed', () => this.setTimeoutStyleReload());
+                grid.attach(spin, col + 1, row + 1, 1, 1);
+            });
+        });
+
+        // The first time the per-zone radius is turned on, start from the
+        // bar's Corner Radius instead of the schema defaults
+        this._settings.connect('changed::tri-radius-custom', () => {
+            if (!this._settings.get_boolean('tri-radius-custom'))
+                return;
+            const allDefault = zones.every(([zone]) => corners.every(([corner]) =>
+                this._settings.get_user_value(`tri-radius-${zone}-${corner}`) === null));
+            if (!allDefault)
+                return;
+            const radius = this._settings.get_double('bradius');
+            zones.forEach(([zone]) => corners.forEach(([corner]) =>
+                this._settings.set_double(`tri-radius-${zone}-${corner}`, radius)));
+        });
+        return grid;
+    }
+
     createGridWidget() {
         let grid = new Gtk.Grid({
             margin_top: 14,
@@ -407,7 +452,8 @@ class OpenbarPrefs {
         'buttonbg-wmax', 'gradient-direction', 'shadow', 'neon', 'heffect', 'smbgoverride', 'mbg-gradient', 'autofg-bar', 'autofg-menu',
         'width-top', 'width-bottom', 'width-left', 'width-right', 'radius-topleft', 'radius-topright', 'autohg-bar', 'autohg-menu',
         'radius-bottomleft', 'radius-bottomright', 'apply-menu-notif', 'apply-menu-shell', 'apply-accent-shell', 'apply-all-shell',
-        'dashdock-style', 'dborder', 'dshadow', 'set-overview', 'set-bottom-margin'];
+        'dashdock-style', 'dborder', 'dshadow', 'set-overview', 'set-bottom-margin',
+        'tri-radius-custom']; // Local patch (OPR)
         settEvents.forEach(event => {
             this._settings.connect('changed::'+event, () => {this.triggerStyleReload();});
         });
@@ -1780,6 +1826,25 @@ class OpenbarPrefs {
         radiusBox.append(radiusBottomRight);
 
         bgrid.attach(radiusBox, 2, rowbar, 1, 1);
+
+        rowbar += 1;
+
+        // Local patch (OPR): Trilands corner radius per zone
+        let triRadiusLbl = new Gtk.Label({
+            label: 'Trilands Zones Radius',
+            halign: Gtk.Align.START,
+        });
+        bgrid.attach(triRadiusLbl, 1, rowbar, 1, 1);
+
+        let triRadiusSwitch = this.createSwitchWidget('tri-radius-custom',
+            'Trilands only: a radius of its own for each corner of each zone, instead of the Corner Radius above');
+        bgrid.attach(triRadiusSwitch, 2, rowbar, 1, 1);
+
+        rowbar += 1;
+
+        let triRadiusGrid = this.createTriRadiusGrid();
+        bgrid.attach(triRadiusGrid, 1, rowbar, 2, 1);
+        this._settings.bind('tri-radius-custom', triRadiusGrid, 'sensitive', Gio.SettingsBindFlags.GET);
 
         rowbar += 1;
 

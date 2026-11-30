@@ -1161,6 +1161,14 @@ function getStylesheet(obar, Me) {
     let radiusTopRight = obar._settings.get_boolean('radius-topright');
     let radiusBottomLeft = obar._settings.get_boolean('radius-bottomleft');
     let radiusBottomRight = obar._settings.get_boolean('radius-bottomright');
+    // Local patch (OPR): Trilands corner radius per zone
+    let triRadiusCustom = obar._settings.get_boolean('tri-radius-custom');
+    let triRadius = {};
+    for (const zone of ['left', 'center', 'right']) {
+        triRadius[zone] = {};
+        for (const corner of ['tl', 'tr', 'br', 'bl'])
+            triRadius[zone][corner] = obar._settings.get_double(`tri-radius-${zone}-${corner}`);
+    }
     let applyMenuShell = obar._settings.get_boolean('apply-menu-shell');
     let dbgColor = obar._settings.get_strv('dbgcolor');
     let dbgAlpha = obar._settings.get_double('dbgalpha');
@@ -1523,6 +1531,24 @@ function getStylesheet(obar, Me) {
     // Triland style for middle btns of box (only triland bar type)
     triMidStyle =
     ` border-radius: 0px !important; `;
+
+    // Local patch (OPR): Trilands corner radius per zone. Each zone is one box
+    // (#panelLeft, #panelCenter, #panelRight): its first button gets the left
+    // corners, its last one the right corners, a lone button all four. The id
+    // in the selector makes these win over the shared Trilands rules above.
+    // Same limit as the bar radius: half the height, minus the border with neon.
+    let triZoneRadii = null;
+    if (bartype == 'Trilands' && triRadiusCustom) {
+        let maxRadius = Math.floor(height/2);
+        if (neon)
+            maxRadius = Math.max(0, Math.floor(height/2 - Math.ceil(borderWidth) - 1));
+        triZoneRadii = {};
+        for (const zone of ['left', 'center', 'right']) {
+            triZoneRadii[zone] = {};
+            for (const corner of ['tl', 'tr', 'br', 'bl'])
+                triZoneRadii[zone][corner] = Math.min(Math.max(0, triRadius[zone][corner]), maxRadius);
+        }
+    }
 
     // Workspace dots style
     dotStyle =
@@ -1990,6 +2016,26 @@ function getStylesheet(obar, Me) {
     // Placeholder for .openbar class
     let openbarClass = '.openbar';
 
+    // Local patch (OPR): the per-zone Trilands rules, built here as they need openbarClass
+    let triZoneStyle = ``;
+    if (triZoneRadii) {
+        const zoneBoxes = { left: 'panelLeft', center: 'panelCenter', right: 'panelRight' };
+        for (const zone of ['left', 'center', 'right']) {
+            const r = triZoneRadii[zone];
+            const sel = `#panel${openbarClass}.trilands #${zoneBoxes[zone]}`;
+            triZoneStyle += `
+        ${sel} .button-container:first-child .panel-button {
+            border-radius: ${r.tl}px 0px 0px ${r.bl}px !important;
+        }
+        ${sel} .button-container:last-child .panel-button {
+            border-radius: 0px ${r.tr}px ${r.br}px 0px !important;
+        }
+        ${sel} .button-container:first-child:last-child .panel-button {
+            border-radius: ${r.tl}px ${r.tr}px ${r.br}px ${r.bl}px !important;
+        }`;
+        }
+    }
+
     // Create Stylesheet string to write to file
     let stylesheet = `
     /* OpenBar stylesheet.css
@@ -2176,6 +2222,9 @@ function getStylesheet(obar, Me) {
         #panel${openbarClass}.trilands .button-container:last-child .panel-button {
             border-right-width: ${widthRight? borderWidth: 0}px;
         }
+
+        /* Local patch (OPR): Trilands corner radius per zone */
+        ${triZoneStyle}
 
         #panel${openbarClass}.trilands:overview .panel-button {
             ${setOverview? '': 'box-shadow: none;'}
