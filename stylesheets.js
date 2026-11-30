@@ -1120,6 +1120,9 @@ function getStylesheet(obar, Me) {
     let hPad = obar._settings.get_double('hpad');
     let vPad = obar._settings.get_double('vpad');
     let hovereffect = obar._settings.get_boolean('heffect');
+    // Local patch (OPR): Trilands hover = background highlight only (no border)
+    let triHColor = obar._settings.get_strv('trihcolor');
+    let triHAlpha = obar._settings.get_double('trihalpha');
     let mfgColor = obar._settings.get_strv('mfgcolor');
     let mfgAlpha = obar._settings.get_double('mfgalpha');
     let mbgColor = obar._settings.get_strv('mbgcolor');
@@ -1323,6 +1326,12 @@ function getStylesheet(obar, Me) {
     let ishbggreen = parseRGB(isgreen*(1-hAlpha) + hgColor[1]*hAlpha);
     let ishbgblue = parseRGB(isblue*(1-hAlpha) + hgColor[2]*hAlpha);
     let ihbg = `rgba(${ishbgred},${ishbggreen},${ishbgblue},${1.0})`;
+
+    // Local patch (OPR): Trilands highlight BG (tri color blended over island color)
+    const trihred = parseInt(parseFloat(triHColor[0]) * 255);
+    const trihgreen = parseInt(parseFloat(triHColor[1]) * 255);
+    const trihblue = parseInt(parseFloat(triHColor[2]) * 255);
+    let trihbg = `rgba(${parseRGB(isred*(1-triHAlpha) + trihred*triHAlpha)},${parseRGB(isgreen*(1-triHAlpha) + trihgreen*triHAlpha)},${parseRGB(isblue*(1-triHAlpha) + trihblue*triHAlpha)},${isalpha})`;
 
     // Menu Auto Highlight
     let autohgMenu = obar._settings.get_boolean('autohg-menu');
@@ -1588,7 +1597,11 @@ function getStylesheet(obar, Me) {
 
     // Panel hover/focus style
     let triMidNeonHoverStyle = ``;
-    if(hovereffect) { // Hover with border
+    if(bartype == 'Trilands') { // Local patch (OPR): no hover border in Trilands, BG highlight instead
+        btnHoverStyle =
+        ` background-color: ${trihbg} !important; `;
+    }
+    else if(hovereffect) { // Hover with border
         btnHoverStyle =
         ` border: ${height/10.0}px solid rgba(${hred},${hgreen},${hblue},${hAlpha}) !important; `;
         if(neon && (bartype == 'Islands' || bartype == 'Trilands')) {
@@ -2141,6 +2154,27 @@ function getStylesheet(obar, Me) {
         }
         #panel${openbarClass}.trilands .button-container:first-child:last-child .panel-button {
             ${triBothStyle}
+        }
+
+        /* Local patch (OPR): merge islands inside each triland zone
+           (no gap, no inner borders between adjacent buttons) */
+        #panel${openbarClass}.trilands .button-container {
+            padding-left: 0px; padding-right: 0px;
+        }
+        #panel${openbarClass}.trilands .button-container:first-child {
+            padding-left: ${hPad}px;
+        }
+        #panel${openbarClass}.trilands .button-container:last-child {
+            padding-right: ${hPad}px;
+        }
+        #panel${openbarClass}.trilands .panel-button {
+            border-left-width: 0px; border-right-width: 0px;
+        }
+        #panel${openbarClass}.trilands .button-container:first-child .panel-button {
+            border-left-width: ${widthLeft? borderWidth: 0}px;
+        }
+        #panel${openbarClass}.trilands .button-container:last-child .panel-button {
+            border-right-width: ${widthRight? borderWidth: 0}px;
         }
 
         #panel${openbarClass}.trilands:overview .panel-button {

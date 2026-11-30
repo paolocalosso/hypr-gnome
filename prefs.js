@@ -1621,6 +1621,29 @@ class OpenbarPrefs {
 
         rowbar += 1;
 
+        // Local patch (OPR): Trilands hover background highlight (replaces hover border in Trilands)
+        let triHColorLabel = new Gtk.Label({
+            label: 'Trilands Highlight Color',
+            halign: Gtk.Align.START,
+        });
+        hgrid.attach(triHColorLabel, 1, rowbar, 1, 1);
+
+        let triHColorChooser = this.createColorWidget(window, 'Trilands Highlight Color', 'Background color of hovered/focused buttons in Trilands mode (no border)', 'trihcolor');
+        hgrid.attach(triHColorChooser, 2, rowbar, 1, 1);
+
+        rowbar += 1;
+
+        let triHAlphaLbl = new Gtk.Label({
+            label: 'Trilands Highlight Alpha',
+            halign: Gtk.Align.START,
+        });
+        hgrid.attach(triHAlphaLbl, 1, rowbar, 1, 1);
+
+        let triHAlpha = this.createScaleWidget(0, 1, 0.01, 2, 'trihalpha', 'Strength of the Trilands hover highlight over the island color');
+        hgrid.attach(triHAlpha, 2, rowbar, 1, 1);
+
+        rowbar += 1;
+
         // Add a horizontal button-padding scale
         let hBtnPadLbl = new Gtk.Label({
             label: 'Horizontal Padding',

@@ -247,6 +247,27 @@
       <summary>Vertical button-padding</summary>
       <description>Vertical button-padding.</description>
     </key>
+    <!-- Local patch (OPR): Trilands hover background highlight (no border) -->
+    <key type="as" name="trihcolor">
+      <default>['1.0', '1.0', '1.0']</default>
+      <summary>Trilands highlight BG color (RGB)</summary>
+      <description>Background color used to highlight hovered/focused buttons in Trilands mode.</description>
+    </key>
+    <key type="as" name="dark-trihcolor">
+      <default>['1.0', '1.0', '1.0']</default>
+      <summary>Trilands highlight BG color (RGB)</summary>
+      <description>Background color used to highlight hovered/focused buttons in Trilands mode.</description>
+    </key>
+    <key type="as" name="light-trihcolor">
+      <default>['1.0', '1.0', '1.0']</default>
+      <summary>Trilands highlight BG color (RGB)</summary>
+      <description>Background color used to highlight hovered/focused buttons in Trilands mode.</description>
+    </key>
+    <key type="d" name="trihalpha">
+      <default>0.15</default>
+      <summary>Trilands highlight alpha</summary>
+      <description>Strength of the Trilands hover background highlight.</description>
+    </key>
     <key type="b" name="heffect">
       <default>false</default>
       <summary>Highlight effect</summary>
