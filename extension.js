@@ -15,12 +15,19 @@
 // effetti sono quelli di Hypr Motion adattati ai menù, e con
 // "sync-hypr-motion" effetto, curva e scala vengono dall'apertura finestre
 // di Hypr Motion e la seguono quando cambia.
+//
+// Anche ArcMenu (menù principale e menù contestuale del pulsante) usa un
+// BoxPointer, ma ogni pulsante ha un suo PopupMenuManager privato invece di
+// Main.panel.menuManager: i suoi menù si prendono tra i figli di uiGroup, dove
+// ArcMenu li aggiunge, e quando li registra nel proprio gestore.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {makeBezier, parseBezier} from './bezier.js';
@@ -38,6 +45,10 @@ const EASING_TO_BEZIER = {
 };
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
+
+// I menù di ArcMenu: il menù principale (ArcMenuArcMenu) e il menù
+// contestuale del pulsante (ArcMenuArcMenuContextMenu).
+const isArcMenu = menu => !!menu?.constructor?.name?.startsWith('ArcMenuArcMenu');
 
 export default class MenuSwitchAnimation extends Extension {
     enable() {
@@ -79,6 +90,21 @@ export default class MenuSwitchAnimation extends Extension {
             self._wrap(menu);
             return result;
         };
+
+        // ArcMenu: i menù che ci sono già, e quelli che crea dopo (li ricrea
+        // quando cambiano le sue impostazioni o il layout)
+        Main.uiGroup.get_children().forEach(child => {
+            if (isArcMenu(child._delegate))
+                this._wrap(child._delegate);
+        });
+        const proto = PopupMenu.PopupMenuManager.prototype;
+        this._origProtoAddMenu = proto.addMenu;
+        proto.addMenu = function (menu, ...args) {
+            const result = self._origProtoAddMenu.call(this, menu, ...args);
+            if (isArcMenu(menu))
+                self._wrap(menu);
+            return result;
+        };
     }
 
     disable() {
@@ -86,6 +112,10 @@ export default class MenuSwitchAnimation extends Extension {
             this._stop(menu, 'abort');
         this._running = null;
 
+        if (this._origProtoAddMenu) {
+            PopupMenu.PopupMenuManager.prototype.addMenu = this._origProtoAddMenu;
+            this._origProtoAddMenu = null;
+        }
         if (this._manager) {
             delete this._manager.addMenu;
             if (this._manager.addMenu !== this._origAddMenu)
@@ -176,12 +206,20 @@ export default class MenuSwitchAnimation extends Extension {
 
         const original = menu.open;
         const self = this;
-        menu.open = function (params = {}) {
-            const animate = params?.animate !== false;
-            const opened = original.call(this, {...params, animate: false});
-            if (opened && animate)
+        // open(animate): animate è una BoxPointer.PopupAnimation (FULL,
+        // FADE...) o NONE/false quando non si vuole animazione
+        menu.open = function (animate) {
+            if (isArcMenu(this) && !self._settings.get_boolean('include-arcmenu'))
+                return original.call(this, animate);
+
+            const wanted = !(animate === false || animate === BoxPointer.PopupAnimation.NONE ||
+                animate?.animate === false);
+            const wasOpen = this.isOpen;
+            const result = original.call(this, BoxPointer.PopupAnimation.NONE);
+            // si anima solo se l'ha aperto davvero questa chiamata
+            if (wanted && !wasOpen && this.isOpen)
                 self._animate(this);
-            return opened;
+            return result;
         };
 
         const ids = [

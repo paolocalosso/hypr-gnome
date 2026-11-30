@@ -56,7 +56,7 @@ export default class MenuSwitchAnimationPrefs extends ExtensionPreferences {
         // ---- animazione ----------------------------------------------
         const group = new Adw.PreferencesGroup({
             title: 'Animazione di apertura',
-            description: 'Vale per tutti i menù della barra superiore. Le modifiche si vedono alla prossima apertura.',
+            description: 'Vale per tutti i menù della barra superiore (e per ArcMenu, se lo includi). Le modifiche si vedono alla prossima apertura.',
         });
         page.add(group);
 
@@ -88,6 +88,13 @@ export default class MenuSwitchAnimationPrefs extends ExtensionPreferences {
         group.add(scaleRow);
 
         // curva: preset + campo libero + anteprima
+        const arcRow = new Adw.SwitchRow({
+            title: 'Anche ArcMenu',
+            subtitle: 'Il menù principale di ArcMenu e il menù contestuale del suo pulsante',
+        });
+        settings.bind('include-arcmenu', arcRow, 'active', 0);
+        group.add(arcRow);
+
         const presetRow = new Adw.ComboRow({
             title: 'Curva predefinita',
             model: Gtk.StringList.new([...PRESETS.map(p => p[0]), 'Personalizzata']),
@@ -197,7 +204,7 @@ export default class MenuSwitchAnimationPrefs extends ExtensionPreferences {
         const button = new Gtk.Button({label: 'Ripristina valori predefiniti', halign: Gtk.Align.CENTER});
         button.add_css_class('pill');
         button.connect('clicked', () => {
-            ['style', 'duration', 'distance', 'scale', 'bezier', 'sync-hypr-motion', 'sync-duration']
+            ['style', 'duration', 'distance', 'scale', 'bezier', 'include-arcmenu', 'sync-hypr-motion', 'sync-duration']
                 .forEach(k => settings.reset(k));
         });
         reset.add(button);

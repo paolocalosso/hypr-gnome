@@ -33,6 +33,10 @@
       <default>'0.33, 1, 0.68, 1'</default>
       <summary>Curva bezier (x1, y1, x2, y2), come in Hypr Motion</summary>
     </key>
+    <key type="b" name="include-arcmenu">
+      <default>true</default>
+      <summary>Anima anche i menù di ArcMenu</summary>
+    </key>
     <key type="b" name="sync-hypr-motion">
       <default>false</default>
       <summary>Prendi effetto, curva e scala dall'apertura finestre di Hypr Motion</summary>
