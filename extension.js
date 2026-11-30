@@ -53,11 +53,14 @@ const clamp01 = v => Math.min(1, Math.max(0, v));
 const GAP_RE = /\s*-boxpointer-gap\s*:[^;]*;?/g;
 
 function setGap(actor, gap) {
-    const base = (actor.get_style() ?? '').replace(GAP_RE, '').trim();
+    const current = actor.get_style() ?? '';
+    const base = current.replace(GAP_RE, '').trim();
     let style = base;
     if (gap >= 0)
         style = `${base}${base && !base.endsWith(';') ? ';' : ''} -boxpointer-gap: ${gap}px;`.trim();
-    actor.set_style(style || null);
+    // già com'è: niente set_style, che rifarebbe scattare notify::style
+    if ((style || '') !== current.trim())
+        actor.set_style(style || null);
 }
 
 // I menù di ArcMenu: il menù principale (ArcMenuArcMenu) e il menù
@@ -140,6 +143,9 @@ export default class MenuSwitchAnimation extends Extension {
         for (const [menu, ids] of this._wrapped) {
             delete menu.open;
             try {
+                if (menu._mswGapId)
+                    menu._boxPointer.disconnect(menu._mswGapId);
+                delete menu._mswGapId;
                 setGap(menu._boxPointer, -1);
             } catch {}
             try {
@@ -245,6 +251,7 @@ export default class MenuSwitchAnimation extends Extension {
 
         const ids = [
             menu.connect('destroy', () => {
+                delete menu._mswGapId;
                 this._stop(menu, 'destroyed');
                 this._wrapped?.delete(menu);
             }),
@@ -255,11 +262,19 @@ export default class MenuSwitchAnimation extends Extension {
             }),
         ];
         this._wrapped.set(menu, ids);
+
+        // Global Menu (alignPopupText) e altri riscrivono lo stile in linea
+        // del BoxPointer con set_style(), cancellando la nostra distanza:
+        // quando lo stile cambia la rimettiamo.
+        menu._mswGapId = menu._boxPointer.connect('notify::style',
+            () => this._applyGap(menu));
         this._applyGap(menu);
     }
 
     // gap -1: quella del tema
     _applyGap(menu) {
+        if (!this._settings)
+            return;
         try {
             setGap(menu._boxPointer, this._settings.get_int('gap'));
         } catch (e) {
