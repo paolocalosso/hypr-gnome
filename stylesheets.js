@@ -2016,6 +2016,31 @@ function getStylesheet(obar, Me) {
     // Placeholder for .openbar class
     let openbarClass = '.openbar';
 
+    // Local patch (OPR): Trilands, buttons nested in another panel button (Lilypad)
+    let triNestedStyle = ``;
+    if (bartype == 'Trilands') {
+        const nested = box => `#panel${openbarClass}.trilands #${box} .button-container .panel-button .button-container`;
+        const boxes = ['panelLeft', 'panelCenter', 'panelRight'];
+        const sel = suffix => boxes.map(b => nested(b) + suffix).join(',\n        ');
+        triNestedStyle = `
+        ${sel('')} {
+            padding: 0px !important;
+        }
+        ${sel(' .panel-button')} {
+            background-color: transparent !important;
+            background-gradient-direction: none !important;
+            border-width: 0px !important;
+            border-radius: 0px !important;
+            box-shadow: none !important;
+        }
+        ${sel(' .panel-button:hover')},
+        ${sel(' .panel-button:focus')},
+        ${sel(' .panel-button:active')},
+        ${sel(' .panel-button:checked')} {
+            background-color: ${trihbg} !important;
+        }`;
+    }
+
     // Local patch (OPR): the per-zone Trilands rules, built here as they need openbarClass
     let triZoneStyle = ``;
     if (triZoneRadii) {
@@ -2225,6 +2250,15 @@ function getStylesheet(obar, Me) {
 
         /* Local patch (OPR): Trilands corner radius per zone */
         ${triZoneStyle}
+
+        /* Local patch (OPR): Trilands, buttons nested in another panel button
+           (Lilypad moves the tray indicators' containers inside its own button).
+           Without this they get the island background, padding and borders a
+           second time, on top of the outer button's: lighter boxes behind the
+           icons. The selector carries the zone id and two button-container /
+           panel-button levels, so it outranks the zone rules above, which also
+           match descendants. */
+        ${triNestedStyle}
 
         #panel${openbarClass}.trilands:overview .panel-button {
             ${setOverview? '': 'box-shadow: none;'}
