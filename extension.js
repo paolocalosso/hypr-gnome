@@ -539,7 +539,7 @@ class Picker {
             const path = active && preview ? preview : this._backend.currentFor(this._mons[i], i);
             let style = `border-radius: ${r}px;`;
             if (active && this._zone === 'monitors')
-                style += ` border-color: ${css(this._hl)}; box-shadow: 0 0 12px ${css(this._hl, 0.45)};`;
+                style += ` border-color: ${css(this._hl)};`;
             else if (active)
                 style += ` border-color: ${css(this._hl, 0.7)};`;
             if (path) {
@@ -604,7 +604,7 @@ class Picker {
         if (i === this._sel && this._zone === 'monitors')
             st += ` border-color: ${css(this._hl, 0.45)};`;
         else if (i === this._sel)
-            st += ` border-color: ${css(this._hl)}; box-shadow: 0 10px 28px ${css(this._hl, 0.28)};`;
+            st += ` border-color: ${css(this._hl)};`;
         else if (b.hover)
             st += ` border-color: ${css(this._hl, 0.55)};`;
         b.style = st;

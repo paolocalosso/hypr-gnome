@@ -76,7 +76,6 @@
 .hp-thumb:hover { border-color: rgba(131, 165, 152, 0.7); }
 .hp-thumb:checked {
   border-color: #fabd2f;
-  box-shadow: 0 10px 28px rgba(250, 189, 47, 0.25);
 }
 .hp-thumb-loading { background-color: #32302f; }
 
