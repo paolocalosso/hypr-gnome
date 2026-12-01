@@ -110,6 +110,7 @@ pezzi che non dipendono dal nuovo backend.
 | `patches/BlurMyShell_Add_corner_radius_to_NativeDynamicBlurEffect_UI.patch` | Vecchia patch dbrun3 (riferimento storico) |
 | `patches/RoundedWindowCorners_keep_effect_while_closing.patch` | RWC: angoli e ombra restano durante l'animazione di chiusura |
 | `patches/RoundedWindowCorners_unfocused_border.patch` | RWC: colore del bordo diverso per le finestre non attive |
+| `patches/RoundedWindowCorners_wallpaper_border_color.patch` | RWC: colore del bordo dallo sfondo del monitor (Hypr Paper) |
 | `patches/RoundedWindowCorners_bms_compatibility.patch` | Vecchia patch dbrun3 (riferimento storico, non usare su main) |
 | `extensions/blur-my-shell@aunetx.tar.gz` | BMS upstream master `01b81ed` + patch colore background popup |
 | `extensions/rounded-window-corners@fxgn.tar.gz` | RWC main patchata per GNOME 50 + BMS compat + effetti shader compatibili GNOME 51 |
@@ -428,6 +429,29 @@ colore unico passato allo shader. In **General**, sotto *Border color*:
   1/0, lo shader non disegna più nulla e resta solo il blur di BMS);
 - lo spessore resta uno solo: cambiarlo col focus farebbe "saltare" il
   contenuto, che il bordo copre dall'interno.
+
+---
+
+### Colore del bordo dallo sfondo (RWC + Hypr Paper)
+
+Patch: `patches/RoundedWindowCorners_wallpaper_border_color.patch` (già nel
+tarball, sopra quella del bordo delle finestre non attive).
+
+- **Hypr Paper** (`~/Documents/projects/js/hypr-paper`) calcola, con il suo
+  helper fuori dal compositor, il colore d'accento dello sfondo di ogni
+  monitor (il gruppo di colore più vivace tra quelli presenti, ombre escluse)
+  e lo salva nella chiave `monitor-colors`
+  (`{"<w>x<h>@<x>,<y>": [r,g,b], "idx:<i>": [r,g,b]}`) a ogni cambio di
+  sfondo, al cambio dei monitor e all'avvio;
+- **RWC**, con **Border color from the wallpaper** (chiave `auto-border-color`,
+  spenta di default) in General, dà a ogni finestra il colore del monitor su
+  cui si trova (`utils/hypr_paper.js` carica lo schema di Hypr Paper dalla sua
+  cartella); con il bordo diverso per le non attive, queste prendono lo stesso
+  colore più scuro e semitrasparente. Il colore si aggiorna quando Hypr Paper
+  lo cambia e quando una finestra passa a un altro monitor
+  (`window-entered-monitor`). Senza Hypr Paper resta il colore di sempre;
+- `borderColorFor()` in `manager/utils.js` decide il colore per tutti i casi;
+  lo shader lo riceve già calcolato.
 
 ---
 

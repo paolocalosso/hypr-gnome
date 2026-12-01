@@ -1,0 +1,353 @@
+diff -ruN '--exclude=gschemas.compiled' orig/effect/rounded_corners_effect.js rounded-window-corners@fxgn/effect/rounded_corners_effect.js
+--- a/rounded-window-corners@fxgn/effect/rounded_corners_effect.js	2026-12-01 00:00:00.000000000 +0000
++++ b/rounded-window-corners@fxgn/effect/rounded_corners_effect.js	2026-12-01 14:16:44.697000000 +0000
+@@ -12,14 +12,11 @@
+      * @param scaleFactor - Desktop scaling factor
+      * @param config - Rounded corners configuration
+      * @param windowBounds - Bounds of the window without padding
+-     * @param focused - Whether the window appears focused (local patch:
+-     *   unfocused windows can have a border color of their own)
++     * @param borderColor - Border color (local patch: chosen by
++     *   borderColorFor(): focused/unfocused, or from the wallpaper)
+      */
+-    updateUniforms(scaleFactor, config, windowBounds, focused = true) {
++    updateUniforms(scaleFactor, config, windowBounds, borderColor = config.borderColor) {
+         const borderWidth = getPref('border-width') * scaleFactor;
+-        const borderColor = !focused && getPref('unfocused-border-enabled')
+-            ? getPref('unfocused-border-color')
+-            : config.borderColor;
+         const outerRadius = config.borderRadius * scaleFactor;
+         const { padding, smoothing } = config;
+         const bounds = [
+@@ -59,13 +56,9 @@
+      * actor can still be 0x0, and recomputing them then (pixelStep = 1/0)
+      * makes the shader draw nothing.
+      *
+-     * @param config - Rounded corners configuration
+-     * @param focused - Whether the window appears focused
++     * @param borderColor - Border color, from borderColorFor()
+      */
+-    updateBorderColor(config, focused) {
+-        const borderColor = !focused && getPref('unfocused-border-enabled')
+-            ? getPref('unfocused-border-color')
+-            : config.borderColor;
++    updateBorderColor(borderColor) {
+         setUniformFloat(this, 'borderColor', 4, borderColor);
+     }
+     #setUniforms(bounds, radius, borderWidth, borderColor, borderedAreaBounds, borderedAreaRadius, pixelStep, exponent) {
+diff -ruN '--exclude=gschemas.compiled' orig/manager/event_handlers.js rounded-window-corners@fxgn/manager/event_handlers.js
+--- a/rounded-window-corners@fxgn/manager/event_handlers.js	2026-12-01 00:00:00.000000000 +0000
++++ b/rounded-window-corners@fxgn/manager/event_handlers.js	2026-12-01 14:16:44.697000000 +0000
+@@ -12,7 +12,7 @@
+ import { CLIP_SHADOW_EFFECT, ROUNDED_CORNERS_EFFECT, } from '../utils/constants.js';
+ import { logDebug } from '../utils/log.js';
+ import { getPref } from '../utils/settings.js';
+-import { computeBounds, computeShadowActorOffset, computeWindowContentsOffset, getRoundedCornersCfg, getRoundedCornersEffect, shouldEnableEffect, updateShadowActorStyle, windowScaleFactor, } from './utils.js';
++import { borderColorFor, computeBounds, computeShadowActorOffset, computeWindowContentsOffset, getRoundedCornersCfg, getRoundedCornersEffect, shouldEnableEffect, updateShadowActorStyle, windowScaleFactor, } from './utils.js';
+ export function onAddEffect(actor) {
+     const win = actor?.metaWindow;
+     if (!win) {
+@@ -114,6 +114,13 @@
+ // shadow, so that the border takes the focused/unfocused color.
+ export const onFocusChanged = refreshShadowAndBorder;
+ export const onSettingsChanged = refreshAllRoundedCorners;
++// Local patch: a window moved to another monitor, or Hypr Paper's colors
++// changed: refresh the border color (it can come from the wallpaper)
++export const onMonitorChanged = refreshShadowAndBorder;
++export function onWallpaperColorsChanged() {
++    for (const actor of global.get_window_actors())
++        refreshShadowAndBorder(actor);
++}
+ /**
+  * Create the shadow actor for a window.
+  *
+@@ -191,7 +198,7 @@
+     // When window size is changed, update uniforms for corner rounding shader.
+     const cfg = getRoundedCornersCfg(win);
+     const windowContentOffset = computeWindowContentsOffset(win);
+-    effect.updateUniforms(windowScaleFactor(win), cfg, computeBounds(actor, windowContentOffset), win.appears_focused);
++    effect.updateUniforms(windowScaleFactor(win), cfg, computeBounds(actor, windowContentOffset), borderColorFor(win, cfg));
+     // Update BindConstraint for the shadow
+     const shadow = windowInfo.shadow;
+     const offsets = computeShadowActorOffset(actor, windowContentOffset);
+@@ -216,7 +223,7 @@
+     const effect = getRoundedCornersEffect(actor);
+     if (!win || !effect?.enabled || !actor.rwcCustomData)
+         return;
+-    effect.updateBorderColor(getRoundedCornersCfg(win), win.appears_focused);
++    effect.updateBorderColor(borderColorFor(win, getRoundedCornersCfg(win)));
+ }
+ /** Refresh rounded corners settings for all windows. */
+ function refreshAllRoundedCorners() {
+diff -ruN '--exclude=gschemas.compiled' orig/manager/event_manager.js rounded-window-corners@fxgn/manager/event_manager.js
+--- a/rounded-window-corners@fxgn/manager/event_manager.js	2026-12-01 00:00:00.000000000 +0000
++++ b/rounded-window-corners@fxgn/manager/event_manager.js	2026-12-01 14:16:44.697000000 +0000
+@@ -7,6 +7,7 @@
+ import { prefs } from '../utils/settings.js';
+ import * as handlers from './event_handlers.js';
+ import { getWmClass } from '../utils/wm_class.js';
++import { disposeHyprPaper, initHyprPaper } from '../utils/hypr_paper.js';
+ /**
+  * The rounded corners effect has to perform some actions when differen events
+  * happen. For example, when a new window is opened, the effect has to detect
+@@ -49,6 +50,14 @@
+     connect(wm, 'destroy', (_, actor) => removeEffectOnceClosed(actor));
+     // When windows are restacked, the order of shadow actors as well.
+     connect(global.display, 'restacked', handlers.onRestacked);
++    // Local patch: border color from the wallpaper (Hypr Paper) follows the
++    // window's monitor and the wallpaper colors.
++    connect(global.display, 'window-entered-monitor', (_display, _monitor, win) => {
++        const actor = win?.get_compositor_private();
++        if (actor)
++            handlers.onMonitorChanged(actor);
++    });
++    initHyprPaper(handlers.onWallpaperColorsChanged);
+ }
+ /** Disable the effect for all windows. */
+ export function disableEffect() {
+@@ -56,6 +65,7 @@
+         removeEffectFrom(actor);
+     }
+     disconnectAll();
++    disposeHyprPaper();
+ }
+ const connections = [];
+ /**
+diff -ruN '--exclude=gschemas.compiled' orig/manager/utils.js rounded-window-corners@fxgn/manager/utils.js
+--- a/rounded-window-corners@fxgn/manager/utils.js	2026-12-01 00:00:00.000000000 +0000
++++ b/rounded-window-corners@fxgn/manager/utils.js	2026-12-01 14:16:44.697000000 +0000
+@@ -9,6 +9,7 @@
+ import { logDebug } from '../utils/log.js';
+ import { getPref } from '../utils/settings.js';
+ import { getWmClass } from '../utils/wm_class.js';
++import { wallpaperColorFor } from '../utils/hypr_paper.js';
+ /**
+  * Get the correct rounded corner setting for a window (custom settings if a
+  * window has custom overrides, global settings otherwise).
+@@ -34,6 +35,31 @@
+  * @param actor - The window actor to get the effect for.
+  * @returns The corresponding Clutter.Effect object.
+  */
++/**
++ * Local patch: the border color of a window.
++ *
++ * - "Border color from the wallpaper" (with Hypr Paper): the accent color of
++ *   the wallpaper of the window's monitor; unfocused windows, when they have
++ *   a border of their own, get the same color darker and translucent;
++ * - otherwise the unfocused color for unfocused windows (if enabled), the
++ *   usual border color (global or per app) for the others.
++ *
++ * @param win - The window.
++ * @param config - Its rounded corners configuration.
++ * @returns RGBA in 0-1.
++ */
++export function borderColorFor(win, config) {
++    const unfocused = !win.appears_focused && getPref('unfocused-border-enabled');
++    const auto = getPref('auto-border-color') ? wallpaperColorFor(win) : null;
++    if (auto) {
++        return unfocused
++            ? [auto[0] * 0.6, auto[1] * 0.6, auto[2] * 0.6, 0.7]
++            : [auto[0], auto[1], auto[2], 1.0];
++    }
++    if (unfocused)
++        return getPref('unfocused-border-color');
++    return config.borderColor;
++}
+ export function getRoundedCornersEffect(actor) {
+     const name = ROUNDED_CORNERS_EFFECT;
+     return actor?.lastChild?.get_effect(name);
+diff -ruN '--exclude=gschemas.compiled' orig/preferences/pages/general.js rounded-window-corners@fxgn/preferences/pages/general.js
+--- a/rounded-window-corners@fxgn/preferences/pages/general.js	2026-12-01 00:00:00.000000000 +0000
++++ b/rounded-window-corners@fxgn/preferences/pages/general.js	2026-12-01 14:16:44.697000000 +0000
+@@ -21,6 +21,7 @@
+         'skipLibhandy',
+         'borderWidth',
+         'borderColor',
++        'autoBorderColor',
+         'unfocusedBorder',
+         'unfocusedBorderColorRow',
+         'unfocusedBorderColor',
+@@ -55,6 +56,8 @@
+             ];
+             this.#updateGlobalConfig();
+         });
++        // Local patch: border color from the wallpaper (Hypr Paper)
++        bindPref('auto-border-color', this._autoBorderColor, 'active', Gio.SettingsBindFlags.DEFAULT);
+         // Local patch: border color of unfocused windows
+         bindPref('unfocused-border-enabled', this._unfocusedBorder, 'active', Gio.SettingsBindFlags.DEFAULT);
+         bindPref('unfocused-border-enabled', this._unfocusedBorderColorRow, 'sensitive', Gio.SettingsBindFlags.GET);
+diff -ruN '--exclude=gschemas.compiled' orig/preferences/pages/general.ui rounded-window-corners@fxgn/preferences/pages/general.ui
+--- a/rounded-window-corners@fxgn/preferences/pages/general.ui	2026-12-01 00:00:00.000000000 +0000
++++ b/rounded-window-corners@fxgn/preferences/pages/general.ui	2026-12-01 14:16:44.697000000 +0000
+@@ -70,6 +70,12 @@
+           </object>
+         </child>
+         <child>
++          <object class="AdwSwitchRow" id="autoBorderColor">
++            <property name="title" translatable="yes">Border color from the wallpaper</property>
++            <property name="subtitle" translatable="yes">Each window takes the accent color of the wallpaper of its monitor, set with Hypr Paper; inactive windows (if they have a border of their own) a darker one</property>
++          </object>
++        </child>
++        <child>
+           <object class="AdwSwitchRow" id="unfocusedBorder">
+             <property name="title" translatable="yes">Different border for inactive windows</property>
+             <property name="subtitle" translatable="yes">Inactive windows use the color below, the active one the border color above</property>
+diff -ruN '--exclude=gschemas.compiled' orig/preferences/pages/reset.js rounded-window-corners@fxgn/preferences/pages/reset.js
+--- a/rounded-window-corners@fxgn/preferences/pages/reset.js	2026-12-01 00:00:00.000000000 +0000
++++ b/rounded-window-corners@fxgn/preferences/pages/reset.js	2026-12-01 14:17:38.437000000 +0000
+@@ -24,6 +24,10 @@
+         'focused-shadow': 'Focus Window Shadow Style',
+         'unfocused-shadow': 'Unfocus Window Shadow Style',
+         'border-width': 'Border Width',
++        // Local patches
++        'auto-border-color': 'Border Color from the Wallpaper',
++        'unfocused-border-enabled': 'Different Border for Inactive Windows',
++        'unfocused-border-color': 'Inactive Border Color',
+         'debug-mode': 'Enable Log',
+         borderRadius: 'Border Radius',
+         borderColor: 'Border Color',
+diff -ruN '--exclude=gschemas.compiled' orig/schemas/org.gnome.shell.extensions.rounded-window-corners-reborn.gschema.xml rounded-window-corners@fxgn/schemas/org.gnome.shell.extensions.rounded-window-corners-reborn.gschema.xml
+--- a/rounded-window-corners@fxgn/schemas/org.gnome.shell.extensions.rounded-window-corners-reborn.gschema.xml	2026-12-01 00:00:00.000000000 +0000
++++ b/rounded-window-corners@fxgn/schemas/org.gnome.shell.extensions.rounded-window-corners-reborn.gschema.xml	2026-12-01 14:16:44.697000000 +0000
+@@ -35,6 +35,11 @@
+       <default>0</default>
+     </key>
+ 
++    <key name="auto-border-color" type="b">
++      <summary>Border color from the wallpaper of the window's monitor (needs Hypr Paper)</summary>
++      <default>false</default>
++    </key>
++
+     <key name="unfocused-border-enabled" type="b">
+       <summary>Use a different border color for unfocused windows</summary>
+       <default>false</default>
+diff -ruN '--exclude=gschemas.compiled' orig/utils/hypr_paper.js rounded-window-corners@fxgn/utils/hypr_paper.js
+--- a/rounded-window-corners@fxgn/utils/hypr_paper.js	1970-01-01 00:00:00.000000000 +0000
++++ b/rounded-window-corners@fxgn/utils/hypr_paper.js	2026-12-01 14:16:44.688000000 +0000
+@@ -0,0 +1,115 @@
++/**
++ * @file Local patch: border color from the wallpaper, through Hypr Paper.
++ *
++ * Hypr Paper (hypr-paper@oprtorino.net) stores the accent color of each
++ * monitor's wallpaper in its "monitor-colors" key, as
++ * {"<width>x<height>@<x>,<y>": [r, g, b], "idx:<i>": [r, g, b]} (0-255), with
++ * monitors numbered from left to right. Its schema lives in its own folder,
++ * so it is loaded from there; without Hypr Paper there are no colors and the
++ * border keeps its usual color.
++ */
++import Gio from 'gi://Gio';
++import GLib from 'gi://GLib';
++import * as Main from 'resource:///org/gnome/shell/ui/main.js';
++import { logDebug } from './log.js';
++
++const UUID = 'hypr-paper@oprtorino.net';
++const SCHEMA = 'org.gnome.shell.extensions.hypr-paper';
++
++let settings = null;
++let changedId = 0;
++let colors = {};
++let onChange = null;
++let lastTry = 0;
++
++function schemaDirs() {
++    const dirs = [];
++    const ext = Main.extensionManager.lookup(UUID);
++    if (ext?.path)
++        dirs.push(GLib.build_filenamev([ext.path, 'schemas']));
++    dirs.push(GLib.build_filenamev([GLib.get_user_data_dir(), 'gnome-shell', 'extensions', UUID, 'schemas']));
++    for (const d of GLib.get_system_data_dirs())
++        dirs.push(GLib.build_filenamev([d, 'gnome-shell', 'extensions', UUID, 'schemas']));
++    return dirs;
++}
++
++function open() {
++    if (settings)
++        return true;
++    // Hypr Paper may be installed later: try again, but not on every frame
++    const now = GLib.get_monotonic_time();
++    if (now - lastTry < 10 * 1000 * 1000)
++        return false;
++    lastTry = now;
++    for (const dir of schemaDirs()) {
++        if (!GLib.file_test(GLib.build_filenamev([dir, 'gschemas.compiled']), GLib.FileTest.EXISTS))
++            continue;
++        try {
++            const source = Gio.SettingsSchemaSource.new_from_directory(dir, Gio.SettingsSchemaSource.get_default(), false);
++            const schema = source.lookup(SCHEMA, false);
++            if (!schema?.has_key('monitor-colors'))
++                continue;
++            settings = new Gio.Settings({ settings_schema: schema });
++            changedId = settings.connect('changed::monitor-colors', () => {
++                read();
++                onChange?.();
++            });
++            read();
++            logDebug(`Hypr Paper colors from ${dir}`);
++            return true;
++        } catch (e) {
++            logDebug(`Hypr Paper schema in ${dir}: ${e}`);
++        }
++    }
++    return false;
++}
++
++function read() {
++    try {
++        colors = JSON.parse(settings.get_string('monitor-colors')) ?? {};
++    } catch (_) {
++        colors = {};
++    }
++}
++
++/**
++ * Start following Hypr Paper's colors.
++ *
++ * @param callback - Called when the colors change.
++ */
++export function initHyprPaper(callback) {
++    onChange = callback;
++    lastTry = 0;
++    open();
++}
++
++/** Stop following Hypr Paper's colors. */
++export function disposeHyprPaper() {
++    if (settings && changedId)
++        settings.disconnect(changedId);
++    settings = null;
++    changedId = 0;
++    colors = {};
++    onChange = null;
++}
++
++/**
++ * Accent color of the wallpaper under a window.
++ *
++ * @param win - The window.
++ * @returns [r, g, b] in 0-1, or null if unknown.
++ */
++export function wallpaperColorFor(win) {
++    if (!open())
++        return null;
++    const monitors = Main.layoutManager.monitors;
++    const m = monitors[win.get_monitor()];
++    if (!m)
++        return null;
++    let rgb = colors[`${m.width}x${m.height}@${m.x},${m.y}`];
++    if (!rgb) {
++        const sorted = [...monitors].sort((a, b) => a.x - b.x || a.y - b.y);
++        rgb = colors[`idx:${sorted.indexOf(m)}`];
++    }
++    return Array.isArray(rgb) && rgb.length >= 3 ? rgb.slice(0, 3).map(v => v / 255) : null;
++}
+diff -ruN '--exclude=gschemas.compiled' orig/utils/settings.js rounded-window-corners@fxgn/utils/settings.js
+--- a/rounded-window-corners@fxgn/utils/settings.js	2026-12-01 00:00:00.000000000 +0000
++++ b/rounded-window-corners@fxgn/utils/settings.js	2026-12-01 14:16:44.697000000 +0000
+@@ -12,6 +12,7 @@
+     'skip-libadwaita-app': 'b',
+     'skip-libhandy-app': 'b',
+     'border-width': 'i',
++    'auto-border-color': 'b',
+     'unfocused-border-enabled': 'b',
+     'unfocused-border-color': 'ad',
+     'global-rounded-corner-settings': 'a{sv}',
