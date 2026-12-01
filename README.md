@@ -109,6 +109,7 @@ pezzi che non dipendono dal nuovo backend.
 | `patches/BlurMyShell_gnome50_meta_is_wayland.patch` | **Obsoleta** — gestita da upstream, riferimento storico |
 | `patches/BlurMyShell_Add_corner_radius_to_NativeDynamicBlurEffect_UI.patch` | Vecchia patch dbrun3 (riferimento storico) |
 | `patches/RoundedWindowCorners_keep_effect_while_closing.patch` | RWC: angoli e ombra restano durante l'animazione di chiusura |
+| `patches/RoundedWindowCorners_unfocused_border.patch` | RWC: colore del bordo diverso per le finestre non attive |
 | `patches/RoundedWindowCorners_bms_compatibility.patch` | Vecchia patch dbrun3 (riferimento storico, non usare su main) |
 | `extensions/blur-my-shell@aunetx.tar.gz` | BMS upstream master `01b81ed` + patch colore background popup |
 | `extensions/rounded-window-corners@fxgn.tar.gz` | RWC main patchata per GNOME 50 + BMS compat + effetti shader compatibili GNOME 51 |
@@ -407,6 +408,24 @@ l'attore viene distrutto solo alla fine dell'animazione. Due patch gemelle:
   l'opacità non torna a 255; la pipeline viene rilasciata quando l'attore è
   distrutto. Prima la finestra diventava opaca e senza blur per tutta la
   chiusura.
+
+---
+
+### Bordo diverso per le finestre non attive (RWC)
+
+Patch: `patches/RoundedWindowCorners_unfocused_border.patch` (già nel tarball).
+RWC distingueva finestra attiva e non attiva solo per l'ombra; il bordo era un
+colore unico passato allo shader. In **General**, sotto *Border color*:
+
+- **Different border for inactive windows** (chiave `unfocused-border-enabled`,
+  spenta di default) e **Inactive border color** (`unfocused-border-color`,
+  RGBA 0–1): le finestre non attive usano quel colore, quella attiva il colore
+  del bordo di sempre (o quello personalizzato per l'app);
+- al cambio di focus RWC aggiorna ora anche gli uniform dello shader, non
+  solo l'ombra (`refreshShadowAndBorder`), toccando solo effetti già presenti:
+  aggiungere o togliere l'effetto resta compito di `refreshRoundedCorners`;
+- lo spessore resta uno solo: cambiarlo col focus farebbe "saltare" il
+  contenuto, che il bordo copre dall'interno.
 
 ---
 

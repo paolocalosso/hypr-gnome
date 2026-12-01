@@ -1,0 +1,163 @@
+diff -ruN '--exclude=gschemas.compiled' orig/effect/rounded_corners_effect.js rounded-window-corners@fxgn/effect/rounded_corners_effect.js
+--- a/rounded-window-corners@fxgn/effect/rounded_corners_effect.js	2026-10-30 11:37:31.000000000 +0000
++++ b/rounded-window-corners@fxgn/effect/rounded_corners_effect.js	2026-12-01 11:15:58.234000000 +0000
+@@ -12,10 +12,14 @@
+      * @param scaleFactor - Desktop scaling factor
+      * @param config - Rounded corners configuration
+      * @param windowBounds - Bounds of the window without padding
++     * @param focused - Whether the window appears focused (local patch:
++     *   unfocused windows can have a border color of their own)
+      */
+-    updateUniforms(scaleFactor, config, windowBounds) {
++    updateUniforms(scaleFactor, config, windowBounds, focused = true) {
+         const borderWidth = getPref('border-width') * scaleFactor;
+-        const borderColor = config.borderColor;
++        const borderColor = !focused && getPref('unfocused-border-enabled')
++            ? getPref('unfocused-border-color')
++            : config.borderColor;
+         const outerRadius = config.borderRadius * scaleFactor;
+         const { padding, smoothing } = config;
+         const bounds = [
+diff -ruN '--exclude=gschemas.compiled' orig/manager/event_handlers.js rounded-window-corners@fxgn/manager/event_handlers.js
+--- a/rounded-window-corners@fxgn/manager/event_handlers.js	2025-12-25 20:17:05.000000000 +0000
++++ b/rounded-window-corners@fxgn/manager/event_handlers.js	2026-12-01 11:16:44.698000000 +0000
+@@ -110,7 +110,9 @@
+     }
+ }
+ export const onSizeChanged = refreshRoundedCorners;
+-export const onFocusChanged = refreshShadow;
++// Local patch: on focus change refresh the shader uniforms too, not only the
++// shadow, so that the border takes the focused/unfocused color.
++export const onFocusChanged = refreshShadowAndBorder;
+ export const onSettingsChanged = refreshAllRoundedCorners;
+ /**
+  * Create the shadow actor for a window.
+@@ -189,7 +191,7 @@
+     // When window size is changed, update uniforms for corner rounding shader.
+     const cfg = getRoundedCornersCfg(win);
+     const windowContentOffset = computeWindowContentsOffset(win);
+-    effect.updateUniforms(windowScaleFactor(win), cfg, computeBounds(actor, windowContentOffset));
++    effect.updateUniforms(windowScaleFactor(win), cfg, computeBounds(actor, windowContentOffset), win.appears_focused);
+     // Update BindConstraint for the shadow
+     const shadow = windowInfo.shadow;
+     const offsets = computeShadowActorOffset(actor, windowContentOffset);
+@@ -201,6 +203,23 @@
+     });
+     refreshShadow(actor);
+ }
++/**
++ * Local patch: refresh the shadow and the border color of a window whose focus
++ * changed. Only the uniforms of an effect that is already there are touched:
++ * adding or removing effects stays with refreshRoundedCorners().
++ *
++ * @param actor - The window actor whose focus changed.
++ */
++function refreshShadowAndBorder(actor) {
++    refreshShadow(actor);
++    const win = actor?.metaWindow;
++    const effect = getRoundedCornersEffect(actor);
++    if (!win || !effect?.enabled || !actor.rwcCustomData)
++        return;
++    const cfg = getRoundedCornersCfg(win);
++    const windowContentOffset = computeWindowContentsOffset(win);
++    effect.updateUniforms(windowScaleFactor(win), cfg, computeBounds(actor, windowContentOffset), win.appears_focused);
++}
+ /** Refresh rounded corners settings for all windows. */
+ function refreshAllRoundedCorners() {
+     for (const actor of global.get_window_actors()) {
+diff -ruN '--exclude=gschemas.compiled' orig/preferences/pages/general.js rounded-window-corners@fxgn/preferences/pages/general.js
+--- a/rounded-window-corners@fxgn/preferences/pages/general.js	2025-12-25 20:17:05.000000000 +0000
++++ b/rounded-window-corners@fxgn/preferences/pages/general.js	2026-12-01 11:15:58.234000000 +0000
+@@ -21,6 +21,9 @@
+         'skipLibhandy',
+         'borderWidth',
+         'borderColor',
++        'unfocusedBorder',
++        'unfocusedBorderColorRow',
++        'unfocusedBorderColor',
+         'cornerRadius',
+         'cornerSmoothing',
+         'keepForMaximized',
+@@ -52,6 +55,17 @@
+             ];
+             this.#updateGlobalConfig();
+         });
++        // Local patch: border color of unfocused windows
++        bindPref('unfocused-border-enabled', this._unfocusedBorder, 'active', Gio.SettingsBindFlags.DEFAULT);
++        bindPref('unfocused-border-enabled', this._unfocusedBorderColorRow, 'sensitive', Gio.SettingsBindFlags.GET);
++        const unfocusedColor = new Gdk.RGBA();
++        [unfocusedColor.red, unfocusedColor.green, unfocusedColor.blue, unfocusedColor.alpha] =
++            getPref('unfocused-border-color');
++        this._unfocusedBorderColor.set_rgba(unfocusedColor);
++        this._unfocusedBorderColor.connect('notify::rgba', (button) => {
++            const c = button.get_rgba();
++            setPref('unfocused-border-color', [c.red, c.green, c.blue, c.alpha]);
++        });
+         this._cornerRadius.set_value(this.#settings.borderRadius);
+         this._cornerRadius.connect('value-changed', (adj) => {
+             this.#settings.borderRadius = adj.get_value();
+diff -ruN '--exclude=gschemas.compiled' orig/preferences/pages/general.ui rounded-window-corners@fxgn/preferences/pages/general.ui
+--- a/rounded-window-corners@fxgn/preferences/pages/general.ui	2025-12-25 20:17:05.000000000 +0000
++++ b/rounded-window-corners@fxgn/preferences/pages/general.ui	2026-12-01 11:15:58.234000000 +0000
+@@ -70,6 +70,29 @@
+           </object>
+         </child>
+         <child>
++          <object class="AdwSwitchRow" id="unfocusedBorder">
++            <property name="title" translatable="yes">Different border for inactive windows</property>
++            <property name="subtitle" translatable="yes">Inactive windows use the color below, the active one the border color above</property>
++          </object>
++        </child>
++        <child>
++          <object class="AdwActionRow" id="unfocusedBorderColorRow">
++            <property name="title" translatable="yes">Inactive border color</property>
++            <property name="activatable">true</property>
++            <property name="activatable-widget">unfocusedBorderColor</property>
++            <child>
++              <object class="GtkColorDialogButton" id="unfocusedBorderColor">
++                <property name="valign">center</property>
++                <property name="dialog">
++                  <object class="GtkColorDialog">
++                    <property name="title" translatable="yes">Inactive border color</property>
++                  </object>
++                </property>
++              </object>
++            </child>
++          </object>
++        </child>
++        <child>
+           <object class="AdwActionRow">
+             <property name="title" translatable="yes">Corner radius</property>
+             <child>
+diff -ruN '--exclude=gschemas.compiled' orig/schemas/org.gnome.shell.extensions.rounded-window-corners-reborn.gschema.xml rounded-window-corners@fxgn/schemas/org.gnome.shell.extensions.rounded-window-corners-reborn.gschema.xml
+--- a/rounded-window-corners@fxgn/schemas/org.gnome.shell.extensions.rounded-window-corners-reborn.gschema.xml	2025-12-25 20:17:05.000000000 +0000
++++ b/rounded-window-corners@fxgn/schemas/org.gnome.shell.extensions.rounded-window-corners-reborn.gschema.xml	2026-12-01 11:15:58.234000000 +0000
+@@ -35,6 +35,16 @@
+       <default>0</default>
+     </key>
+ 
++    <key name="unfocused-border-enabled" type="b">
++      <summary>Use a different border color for unfocused windows</summary>
++      <default>false</default>
++    </key>
++
++    <key name="unfocused-border-color" type="ad">
++      <summary>Border color for unfocused windows (RGBA, 0-1)</summary>
++      <default>[0.5, 0.5, 0.5, 1.0]</default>
++    </key>
++
+     <key name="global-rounded-corner-settings" type="a{sv}">
+       <summary>Global rounded corners settings for all windows</summary>
+       <default>
+diff -ruN '--exclude=gschemas.compiled' orig/utils/settings.js rounded-window-corners@fxgn/utils/settings.js
+--- a/rounded-window-corners@fxgn/utils/settings.js	2025-12-25 20:17:05.000000000 +0000
++++ b/rounded-window-corners@fxgn/utils/settings.js	2026-12-01 11:15:58.234000000 +0000
+@@ -12,6 +12,8 @@
+     'skip-libadwaita-app': 'b',
+     'skip-libhandy-app': 'b',
+     'border-width': 'i',
++    'unfocused-border-enabled': 'b',
++    'unfocused-border-color': 'ad',
+     'global-rounded-corner-settings': 'a{sv}',
+     'custom-rounded-corner-settings': 'a{sv}',
+     'focused-shadow': 'a{si}',
