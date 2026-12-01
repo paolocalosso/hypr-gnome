@@ -12,12 +12,21 @@ import Graphene from 'gi://Graphene';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 
 const IMAGE_EXT = /\.(jpe?g|png|webp|bmp|gif|tiff?|avif|jxl|heic)$/i;
 const THUMB_W = 480;            // risoluzione reale delle miniature (HiDPI)
 const THUMB_H = 270;
 const GAP = 22;
 const ANIM_MS = 260;
+
+// Blur dello sfondo del picker: con la build di Blur my Shell che ha l'API
+// opt-in (classe bms-popup-blur-target), lo sfoca BMS con le impostazioni dei
+// popup; senza, si usa il blur nativo di GNOME con questi valori.
+const BMS_UUID = 'blur-my-shell@aunetx';
+const BMS_OPT_IN_CLASS = 'bms-popup-blur-target';
+const OWN_BLUR_RADIUS = 30;
+const OWN_BLUR_BRIGHTNESS = 0.75;
 
 // ───────────────────────────── utilità ─────────────────────────────
 
@@ -291,6 +300,8 @@ class Picker {
         this._target = this._mons.length > 1 ? Math.max(0, ti) : -1;
         this._sel = 0;
         this._closing = false;
+        // dove agiscono le frecce: 'images' (carosello) o 'monitors' (mappa)
+        this._zone = 'images';
 
         // seleziona lo sfondo attuale del monitor di destinazione
         const curPath = backend.currentFor(this._mons[Math.max(0, this._target)], Math.max(0, this._target));
@@ -312,6 +323,7 @@ class Picker {
             height: global.stage.height,
             opacity: 0,
         });
+        this._applyBackgroundBlur();
         this._root.connect('key-press-event', (_a, ev) => this._onKey(ev));
         this._root.connect('scroll-event', (_a, ev) => this._onScroll(ev));
         this._root.connect('button-press-event', (_a, ev) => {
@@ -401,15 +413,64 @@ class Picker {
         this._panel.add_child(new St.Label({
             style_class: 'hp-hint',
             x_align: Clutter.ActorAlign.CENTER,
-            text: '←/→ scegli   Invio applica   Tab / 1-9 monitor   0 tutti   R casuale   Esc chiudi',
+            text: this._mons.length > 1
+                ? '←/→ scegli   ↑/↓ immagini / monitor   Invio applica   Tab / 1-9 monitor   0 tutti   R casuale   Esc chiudi'
+                : '←/→ scegli   Invio applica   R casuale   Esc chiudi',
         }));
 
         this._select(this._sel, false);
         this._refreshMonitors();
+        this._refreshZone();
+    }
+
+    // ↑ porta le frecce sulla mappa dei monitor, ↓ le riporta sul carosello.
+    // La zona attiva ha l'evidenziazione piena, l'altra attenuata.
+    _setZone(zone) {
+        if (zone === 'monitors' && this._mons.length < 2)
+            return;
+        if (this._zone === zone)
+            return;
+        this._zone = zone;
+        this._refreshZone();
+    }
+
+    _refreshZone() {
+        const r = Math.max(4, Math.round(this._radius / 2.5)) + 8;
+        if (this._monBar) {
+            this._monBar.style = this._zone === 'monitors'
+                ? `background-color: ${css(this._hl, 0.10)}; border-radius: ${r}px; padding: 6px 10px;`
+                : 'padding: 6px 10px;';
+        }
+        this._thumbs.forEach((_b, i) => this._paintThumb(i));
+        this._refreshMonitors();
+    }
+
+    // ←/→ sulla mappa: monitor 1 → 2 → 3 → Tutti → 1 …
+    _moveTarget(dir) {
+        const seq = [...this._mons.keys(), -1];
+        const pos = Math.max(0, seq.indexOf(this._target));
+        this._setTarget(seq[(pos + dir + seq.length) % seq.length]);
+    }
+
+    _applyBackgroundBlur() {
+        if (!this._settings.get_boolean('blur-background'))
+            return;
+        const bms = Main.extensionManager.lookup(BMS_UUID);
+        const bmsActive = bms?.state === (ExtensionState.ACTIVE ?? ExtensionState.ENABLED);
+        if (bmsActive && this._settings.get_boolean('blur-with-bms')) {
+            this._root.add_style_class_name(BMS_OPT_IN_CLASS);
+            return;
+        }
+        this._root.add_effect_with_name('hp-blur', new Shell.BlurEffect({
+            mode: Shell.BlurMode.BACKGROUND,
+            radius: OWN_BLUR_RADIUS,
+            brightness: OWN_BLUR_BRIGHTNESS,
+        }));
     }
 
     _buildMonitorMap() {
         const box = new St.BoxLayout({style_class: 'hp-monbar', x_align: Clutter.ActorAlign.CENTER});
+        this._monBar = box;
         const mons = this._mons;
         const x0 = Math.min(...mons.map(m => m.x)), y0 = Math.min(...mons.map(m => m.y));
         const bw = Math.max(...mons.map(m => m.x + m.width)) - x0;
@@ -433,7 +494,10 @@ class Picker {
                 x_align: Clutter.ActorAlign.START,
                 y_align: Clutter.ActorAlign.END,
             }));
-            b.connect('clicked', () => this._setTarget(i));
+            b.connect('clicked', () => {
+                this._setTarget(i);
+                this._setZone('monitors');
+            });
             map.add_child(b);
             return b;
         });
@@ -444,7 +508,10 @@ class Picker {
             label: 'Tutti',
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._allButton.connect('clicked', () => this._setTarget(-1));
+        this._allButton.connect('clicked', () => {
+            this._setTarget(-1);
+            this._setZone('monitors');
+        });
         box.add_child(this._allButton);
         return box;
     }
@@ -462,8 +529,10 @@ class Picker {
             const active = this._target === -1 || this._target === i;
             const path = active && preview ? preview : this._backend.currentFor(this._mons[i], i);
             let style = `border-radius: ${r}px;`;
-            if (active)
-                style += ` border-color: ${css(this._hl)};`;
+            if (active && this._zone === 'monitors')
+                style += ` border-color: ${css(this._hl)}; box-shadow: 0 0 12px ${css(this._hl, 0.45)};`;
+            else if (active)
+                style += ` border-color: ${css(this._hl, 0.7)};`;
             if (path) {
                 const img = this._images.find(x => x.path === path);
                 const src = img && exists(img.thumb) ? img.thumb : path;
@@ -523,7 +592,9 @@ class Picker {
             b.remove_style_class_name('hp-thumb-loading');
             st = `background-image: url("${uriOf(img.thumb)}"); ${st}`;
         }
-        if (i === this._sel)
+        if (i === this._sel && this._zone === 'monitors')
+            st += ` border-color: ${css(this._hl, 0.45)};`;
+        else if (i === this._sel)
             st += ` border-color: ${css(this._hl)}; box-shadow: 0 10px 28px ${css(this._hl, 0.28)};`;
         else if (b.hover)
             st += ` border-color: ${css(this._hl, 0.55)};`;
@@ -569,10 +640,22 @@ class Picker {
             this.close();
             return Clutter.EVENT_STOP;
         case Clutter.KEY_Left: case Clutter.KEY_h: case Clutter.KEY_a:
-            this._select(this._sel - 1);
+            if (this._zone === 'monitors')
+                this._moveTarget(-1);
+            else
+                this._select(this._sel - 1);
             return Clutter.EVENT_STOP;
         case Clutter.KEY_Right: case Clutter.KEY_l: case Clutter.KEY_d:
-            this._select(this._sel + 1);
+            if (this._zone === 'monitors')
+                this._moveTarget(1);
+            else
+                this._select(this._sel + 1);
+            return Clutter.EVENT_STOP;
+        case Clutter.KEY_Up: case Clutter.KEY_k: case Clutter.KEY_w:
+            this._setZone('monitors');
+            return Clutter.EVENT_STOP;
+        case Clutter.KEY_Down: case Clutter.KEY_j: case Clutter.KEY_s:
+            this._setZone('images');
             return Clutter.EVENT_STOP;
         case Clutter.KEY_Home:
             this._select(0);
@@ -583,15 +666,10 @@ class Picker {
         case Clutter.KEY_Return: case Clutter.KEY_KP_Enter: case Clutter.KEY_space:
             this._applySelected();
             return Clutter.EVENT_STOP;
-        case Clutter.KEY_Tab: case Clutter.KEY_ISO_Left_Tab: {
+        case Clutter.KEY_Tab: case Clutter.KEY_ISO_Left_Tab:
             // cicla: monitor 1 → 2 → 3 → tutti → 1 …
-            const n = this._mons.length;
-            const seq = [...Array(n).keys(), -1];
-            const pos = seq.indexOf(this._target);
-            const dir = shift || s === Clutter.KEY_ISO_Left_Tab ? -1 : 1;
-            this._setTarget(seq[(pos + dir + seq.length) % seq.length]);
+            this._moveTarget(shift || s === Clutter.KEY_ISO_Left_Tab ? -1 : 1);
             return Clutter.EVENT_STOP;
-        }
         case Clutter.KEY_0: case Clutter.KEY_KP_0:
             this._setTarget(-1);
             return Clutter.EVENT_STOP;

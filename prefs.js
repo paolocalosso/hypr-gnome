@@ -73,6 +73,20 @@ export default class HyprPaperPrefs extends ExtensionPreferences {
         win.add(this._colorRow(s, 'highlight-color', 'Colore evidenziazione',
             'Anteprima selezionata, monitor attivi e pulsante «Tutti»'));
 
+        const blur = new Adw.SwitchRow({
+            title: 'Sfondo sfocato',
+            subtitle: 'Sfoca il desktop dietro alla finestra di scelta',
+        });
+        s.bind('blur-background', blur, 'active', Gio.SettingsBindFlags.DEFAULT);
+        win.add(blur);
+        const bms = new Adw.SwitchRow({
+            title: 'Blur di Blur my Shell',
+            subtitle: 'Se BMS è attivo usa le sue impostazioni dei popup; spento usa il blur di GNOME',
+        });
+        s.bind('blur-with-bms', bms, 'active', Gio.SettingsBindFlags.DEFAULT);
+        s.bind('blur-background', bms, 'sensitive', Gio.SettingsBindFlags.GET);
+        win.add(bms);
+
         // ── transizione
         const fx = new Adw.PreferencesGroup({title: 'Comparsa del nuovo sfondo'});
         page.add(fx);

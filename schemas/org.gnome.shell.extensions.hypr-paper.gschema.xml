@@ -48,6 +48,15 @@
       <default>700</default>
       <summary>Durata dell'effetto di comparsa (ms)</summary>
     </key>
+    <key name="blur-background" type="b">
+      <default>true</default>
+      <summary>Sfoca lo sfondo dietro al picker</summary>
+    </key>
+    <key name="blur-with-bms" type="b">
+      <default>true</default>
+      <summary>Se Blur my Shell è attivo, lascia a lui il blur (impostazioni dei popup)</summary>
+      <description>Serve la build di Blur my Shell con l'API opt-in (classe bms-popup-blur-target); spento, o senza BMS, si usa il blur nativo di GNOME.</description>
+    </key>
     <key name="show-indicator" type="b">
       <default>true</default>
       <summary>Mostra l'icona nella barra</summary>
