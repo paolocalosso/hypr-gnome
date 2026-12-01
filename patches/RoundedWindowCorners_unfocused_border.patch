@@ -1,6 +1,6 @@
 diff -ruN '--exclude=gschemas.compiled' orig/effect/rounded_corners_effect.js rounded-window-corners@fxgn/effect/rounded_corners_effect.js
 --- a/rounded-window-corners@fxgn/effect/rounded_corners_effect.js	2026-10-30 11:37:31.000000000 +0000
-+++ b/rounded-window-corners@fxgn/effect/rounded_corners_effect.js	2026-12-01 11:15:58.234000000 +0000
++++ b/rounded-window-corners@fxgn/effect/rounded_corners_effect.js	2026-12-01 11:23:56.120027923 +0000
 @@ -12,10 +12,14 @@
       * @param scaleFactor - Desktop scaling factor
       * @param config - Rounded corners configuration
@@ -18,9 +18,31 @@ diff -ruN '--exclude=gschemas.compiled' orig/effect/rounded_corners_effect.js ro
          const outerRadius = config.borderRadius * scaleFactor;
          const { padding, smoothing } = config;
          const bounds = [
+@@ -49,6 +53,21 @@
+         borderedAreaRadius *= radius / outerRadius;
+         this.#setUniforms(bounds, radius, borderWidth, borderColor, borderedAreaBounds, borderedAreaRadius, pixelStep, exponent);
+     }
++    /**
++     * Local patch: update only the border color, for a focus change. The
++     * geometry uniforms are left alone: on a window that just appeared the
++     * actor can still be 0x0, and recomputing them then (pixelStep = 1/0)
++     * makes the shader draw nothing.
++     *
++     * @param config - Rounded corners configuration
++     * @param focused - Whether the window appears focused
++     */
++    updateBorderColor(config, focused) {
++        const borderColor = !focused && getPref('unfocused-border-enabled')
++            ? getPref('unfocused-border-color')
++            : config.borderColor;
++        setUniformFloat(this, 'borderColor', 4, borderColor);
++    }
+     #setUniforms(bounds, radius, borderWidth, borderColor, borderedAreaBounds, borderedAreaRadius, pixelStep, exponent) {
+         setUniformFloat(this, 'bounds', 4, bounds);
+         setUniformFloat(this, 'clipRadius', 1, [radius]);
 diff -ruN '--exclude=gschemas.compiled' orig/manager/event_handlers.js rounded-window-corners@fxgn/manager/event_handlers.js
 --- a/rounded-window-corners@fxgn/manager/event_handlers.js	2025-12-25 20:17:05.000000000 +0000
-+++ b/rounded-window-corners@fxgn/manager/event_handlers.js	2026-12-01 11:16:44.698000000 +0000
++++ b/rounded-window-corners@fxgn/manager/event_handlers.js	2026-12-01 11:23:56.120420723 +0000
 @@ -110,7 +110,9 @@
      }
  }
@@ -41,7 +63,7 @@ diff -ruN '--exclude=gschemas.compiled' orig/manager/event_handlers.js rounded-w
      // Update BindConstraint for the shadow
      const shadow = windowInfo.shadow;
      const offsets = computeShadowActorOffset(actor, windowContentOffset);
-@@ -201,6 +203,23 @@
+@@ -201,6 +203,21 @@
      });
      refreshShadow(actor);
  }
@@ -58,9 +80,7 @@ diff -ruN '--exclude=gschemas.compiled' orig/manager/event_handlers.js rounded-w
 +    const effect = getRoundedCornersEffect(actor);
 +    if (!win || !effect?.enabled || !actor.rwcCustomData)
 +        return;
-+    const cfg = getRoundedCornersCfg(win);
-+    const windowContentOffset = computeWindowContentsOffset(win);
-+    effect.updateUniforms(windowScaleFactor(win), cfg, computeBounds(actor, windowContentOffset), win.appears_focused);
++    effect.updateBorderColor(getRoundedCornersCfg(win), win.appears_focused);
 +}
  /** Refresh rounded corners settings for all windows. */
  function refreshAllRoundedCorners() {

@@ -421,9 +421,11 @@ colore unico passato allo shader. In **General**, sotto *Border color*:
   spenta di default) e **Inactive border color** (`unfocused-border-color`,
   RGBA 0–1): le finestre non attive usano quel colore, quella attiva il colore
   del bordo di sempre (o quello personalizzato per l'app);
-- al cambio di focus RWC aggiorna ora anche gli uniform dello shader, non
-  solo l'ombra (`refreshShadowAndBorder`), toccando solo effetti già presenti:
-  aggiungere o togliere l'effetto resta compito di `refreshRoundedCorners`;
+- al cambio di focus RWC aggiorna ora anche il colore del bordo, non solo
+  l'ombra (`refreshShadowAndBorder` → `updateBorderColor`), e **solo** quello:
+  ricalcolare tutti gli uniform in quel momento rompeva le finestre appena
+  aperte, che ricevono il focus quando l'attore è ancora 0x0 (`pixelStep` =
+  1/0, lo shader non disegna più nulla e resta solo il blur di BMS);
 - lo spessore resta uno solo: cambiarlo col focus farebbe "saltare" il
   contenuto, che il bordo copre dall'interno.
 
