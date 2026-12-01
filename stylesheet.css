@@ -71,7 +71,6 @@
   background-size: cover;
   background-position: center;
   border: 3px solid transparent;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 .hp-thumb:hover { border-color: rgba(131, 165, 152, 0.7); }
 .hp-thumb:checked {
