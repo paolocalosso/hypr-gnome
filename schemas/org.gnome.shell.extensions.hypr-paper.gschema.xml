@@ -70,6 +70,10 @@
       <default>true</default>
       <summary>Applica lo sfondo anche alla schermata di blocco</summary>
     </key>
+    <key name="monitor-colors" type="s">
+      <default>'{}'</default>
+      <summary>Colore d'accento dello sfondo di ogni monitor (JSON), letto da Rounded Window Corners</summary>
+    </key>
     <key name="monitor-wallpapers" type="s">
       <default>'{}'</default>
       <summary>Mappa monitor → immagine (JSON)</summary>

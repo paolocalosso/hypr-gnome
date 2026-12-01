@@ -212,6 +212,58 @@ class WallpaperBackend {
     }
 
     async apply() {
+        try {
+            await this._applyBackground();
+        } finally {
+            this.updateColors().catch(e => console.warn(`[hypr-paper] colori: ${e.message}`));
+        }
+    }
+
+    // Colore d'accento dello sfondo di ogni monitor, in "monitor-colors"
+    // ({"<monKey>": [r,g,b], "idx:<i>": [r,g,b]}): Rounded Window Corners lo
+    // usa per il bordo delle finestre. Calcolato dall'helper, fuori dal
+    // compositor, e tenuto in cache per immagine.
+    async updateColors() {
+        const mons = sortedMonitors();
+        const paths = mons.map((m, i) => this.currentFor(m, i));
+        const cacheFile = GLib.build_filenamev([this.cacheDir, 'colors.json']);
+        let cache = {};
+        try {
+            cache = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(cacheFile)[1]));
+        } catch (_) {}
+        const keyOf = p => {
+            try {
+                const mt = Gio.File.new_for_path(p).query_info('time::modified', 0, null)
+                    .get_attribute_uint64('time::modified');
+                return `${p}:${mt}`;
+            } catch (_) {
+                return p;
+            }
+        };
+        const missing = [...new Set(paths.filter(p => p && !cache[keyOf(p)]))];
+        if (missing.length) {
+            const stdout = await this._run({mode: 'colors', items: missing.map(src => ({src}))});
+            const found = JSON.parse(stdout.trim().split('\n').pop() || '{}');
+            for (const [src, rgb] of Object.entries(found)) {
+                if (rgb)
+                    cache[keyOf(src)] = rgb;
+            }
+            GLib.file_set_contents(cacheFile, JSON.stringify(cache));
+        }
+        const out = {};
+        mons.forEach((m, i) => {
+            const rgb = paths[i] ? cache[keyOf(paths[i])] : null;
+            if (rgb) {
+                out[monKey(m)] = rgb;
+                out[`idx:${i}`] = rgb;
+            }
+        });
+        const json = JSON.stringify(out);
+        if (this._settings.get_string('monitor-colors') !== json)
+            this._settings.set_string('monitor-colors', json);
+    }
+
+    async _applyBackground() {
         const mons = sortedMonitors();
         const paths = mons.map((m, i) => this.currentFor(m, i));
         if (paths.some(p => !p))
@@ -938,6 +990,12 @@ export default class HyprPaperExtension extends Extension {
             () => this.toggle());
 
         this._syncIndicator();
+        // colori dei monitor per RWC, anche senza cambiare sfondo
+        this._colorsTimeout = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 3, () => {
+            this._colorsTimeout = 0;
+            this._backend?.updateColors().catch(e => console.warn(`[hypr-paper] colori: ${e.message}`));
+            return GLib.SOURCE_REMOVE;
+        });
         this._settingsIds = [
             this._settings.connect('changed::show-indicator', () => this._syncIndicator()),
         ];
@@ -967,7 +1025,9 @@ export default class HyprPaperExtension extends Extension {
             Main.layoutManager.disconnect(this._monitorsId);
         if (this._monTimeout)
             GLib.source_remove(this._monTimeout);
-        this._monitorsId = this._monTimeout = 0;
+        if (this._colorsTimeout)
+            GLib.source_remove(this._colorsTimeout);
+        this._monitorsId = this._monTimeout = this._colorsTimeout = 0;
         this._backend = null;
         this._settings = null;
     }
