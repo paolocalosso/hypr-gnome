@@ -20,9 +20,10 @@ const THUMB_H = 270;
 const GAP = 22;
 const ANIM_MS = 260;
 
-// Blur dello sfondo del picker: con la build di Blur my Shell che ha l'API
-// opt-in (classe bms-popup-blur-target), lo sfoca BMS con le impostazioni dei
-// popup; senza, si usa il blur nativo di GNOME con questi valori.
+// Blur dietro al riquadro del picker: con la build di Blur my Shell che ha
+// l'API opt-in (classe bms-popup-blur-target), lo sfoca BMS con le
+// impostazioni dei popup e il raggio del riquadro; senza, si usa il blur
+// nativo di GNOME con questi valori.
 const BMS_UUID = 'blur-my-shell@aunetx';
 const BMS_OPT_IN_CLASS = 'bms-popup-blur-target';
 const OWN_BLUR_RADIUS = 30;
@@ -323,7 +324,6 @@ class Picker {
             height: global.stage.height,
             opacity: 0,
         });
-        this._applyBackgroundBlur();
         this._root.connect('key-press-event', (_a, ev) => this._onKey(ev));
         this._root.connect('scroll-event', (_a, ev) => this._onScroll(ev));
         this._root.connect('button-press-event', (_a, ev) => {
@@ -346,12 +346,15 @@ class Picker {
         this._panel = new St.BoxLayout({
             style_class: 'hp-panel',
             orientation: Clutter.Orientation.VERTICAL,
-            style: `border-radius: ${this._radius + 10}px; ` + (this._borderW > 0
-                ? `border: ${this._borderW}px solid ${css(this._borderC)};`
-                : 'border-width: 0px;'),
+            style: `border-radius: ${this._radius + 10}px; ` +
+                `background-color: rgba(29, 32, 33, ${(this._settings.get_int('panel-opacity') / 100).toFixed(2)}); ` +
+                (this._borderW > 0
+                    ? `border: ${this._borderW}px solid ${css(this._borderC)};`
+                    : 'border-width: 0px;'),
             reactive: true,
         });
         this._bin.set_child(this._panel);
+        this._applyPanelBlur();
 
         // intestazione
         const header = new St.BoxLayout({style_class: 'hp-header'});
@@ -452,20 +455,26 @@ class Picker {
         this._setTarget(seq[(pos + dir + seq.length) % seq.length]);
     }
 
-    _applyBackgroundBlur() {
+    // Riquadro semitrasparente con il blur dietro (non tutto lo schermo).
+    _applyPanelBlur() {
         if (!this._settings.get_boolean('blur-background'))
             return;
         const bms = Main.extensionManager.lookup(BMS_UUID);
         const bmsActive = bms?.state === (ExtensionState.ACTIVE ?? ExtensionState.ENABLED);
         if (bmsActive && this._settings.get_boolean('blur-with-bms')) {
-            this._root.add_style_class_name(BMS_OPT_IN_CLASS);
+            this._panel.add_style_class_name(BMS_OPT_IN_CLASS);
             return;
         }
-        this._root.add_effect_with_name('hp-blur', new Shell.BlurEffect({
+        const effect = new Shell.BlurEffect({
             mode: Shell.BlurMode.BACKGROUND,
             radius: OWN_BLUR_RADIUS,
             brightness: OWN_BLUR_BRIGHTNESS,
-        }));
+        });
+        // gnome-shell patchato (blur-my-rounded-window-corners): angoli del blur
+        // uguali a quelli del riquadro; su quello di serie la proprietà non c'è
+        if ('corner_radius' in effect)
+            effect.corner_radius = this._radius + 10;
+        this._panel.add_effect_with_name('hp-blur', effect);
     }
 
     _buildMonitorMap() {

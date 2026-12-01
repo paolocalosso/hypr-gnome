@@ -48,13 +48,18 @@
       <default>700</default>
       <summary>Durata dell'effetto di comparsa (ms)</summary>
     </key>
+    <key name="panel-opacity" type="i">
+      <range min="0" max="100"/>
+      <default>55</default>
+      <summary>Opacità dello sfondo del riquadro, in percento</summary>
+    </key>
     <key name="blur-background" type="b">
       <default>true</default>
-      <summary>Sfoca lo sfondo dietro al picker</summary>
+      <summary>Sfoca quel che sta dietro al riquadro del picker</summary>
     </key>
     <key name="blur-with-bms" type="b">
       <default>true</default>
-      <summary>Se Blur my Shell è attivo, lascia a lui il blur (impostazioni dei popup)</summary>
+      <summary>Se Blur my Shell è attivo, lascia a lui il blur del riquadro (impostazioni dei popup)</summary>
       <description>Serve la build di Blur my Shell con l'API opt-in (classe bms-popup-blur-target); spento, o senza BMS, si usa il blur nativo di GNOME.</description>
     </key>
     <key name="show-indicator" type="b">

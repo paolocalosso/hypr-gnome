@@ -73,9 +73,16 @@ export default class HyprPaperPrefs extends ExtensionPreferences {
         win.add(this._colorRow(s, 'highlight-color', 'Colore evidenziazione',
             'Anteprima selezionata, monitor attivi e pulsante «Tutti»'));
 
+        const op = new Adw.SpinRow({
+            title: 'Opacità del riquadro',
+            subtitle: '%, 100 = sfondo pieno',
+            adjustment: new Gtk.Adjustment({lower: 0, upper: 100, step_increment: 5}),
+        });
+        s.bind('panel-opacity', op, 'value', Gio.SettingsBindFlags.DEFAULT);
+        win.add(op);
         const blur = new Adw.SwitchRow({
-            title: 'Sfondo sfocato',
-            subtitle: 'Sfoca il desktop dietro alla finestra di scelta',
+            title: 'Riquadro sfocato',
+            subtitle: 'Sfoca quel che si vede attraverso il riquadro',
         });
         s.bind('blur-background', blur, 'active', Gio.SettingsBindFlags.DEFAULT);
         win.add(blur);
