@@ -96,6 +96,7 @@ export default class PanelMover {
         this._activeMonitor = -1;
         this._lastTargetPanel = null;
         this._settingsChangedId = 0;
+        this._edgeFixIds = [];
     }
 
     enable() {
@@ -137,6 +138,68 @@ export default class PanelMover {
         this._returnExtensionsToPrimary();
         this._removePlaceholders(Main.panel);
         this._destroyPanels();
+        this._cancelEdgeFix();
+        // the indicators are back in the primary panel: one last pass, now
+        this._fixEdgePseudoClasses();
+    }
+
+    // ---------------------------------------------------------------------
+    // :first-child / :last-child of moved indicators.
+    //
+    // St assigns these two pseudo classes in a deferred update, and each box
+    // remembers which child it gave them to. When an indicator moves from one
+    // panel's box to another's, the destination marks it first/last, and then
+    // the source box's own update removes the class from its remembered
+    // "previous last child" -- which is that same indicator, now living in the
+    // other box. Depending on which update runs first, a moved indicator
+    // loses :first-child or :last-child, and themes that round the ends of a
+    // group with them (Open Bar's Trilands) draw it wrong. After every move,
+    // once St's updates have run, we set both classes again from what is
+    // actually visible in each box.
+
+    _scheduleEdgeFix() {
+        this._cancelEdgeFix();
+        // two passes: one right after St's idle updates, one later for
+        // indicators whose visibility settles after the move (Lilypad, Isle)
+        for (const delay of [60, 400]) {
+            const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, delay, () => {
+                this._edgeFixIds = this._edgeFixIds.filter(x => x !== id);
+                this._fixEdgePseudoClasses();
+                return GLib.SOURCE_REMOVE;
+            });
+            this._edgeFixIds.push(id);
+        }
+    }
+
+    _cancelEdgeFix() {
+        for (const id of this._edgeFixIds ?? [])
+            GLib.source_remove(id);
+        this._edgeFixIds = [];
+    }
+
+    _fixEdgePseudoClasses() {
+        const panels = [Main.panel, ...this._panels];
+        for (const panel of panels) {
+            for (const name of ['_leftBox', '_centerBox', '_rightBox']) {
+                const box = panel[name];
+                if (!box)
+                    continue;
+                const kids = box.get_children().filter(c => c instanceof St.Widget);
+                const visible = kids.filter(c => c.visible);
+                const first = visible[0] ?? null;
+                const last = visible[visible.length - 1] ?? null;
+                for (const c of kids) {
+                    if (c === first)
+                        c.add_style_pseudo_class('first-child');
+                    else
+                        c.remove_style_pseudo_class('first-child');
+                    if (c === last)
+                        c.add_style_pseudo_class('last-child');
+                    else
+                        c.remove_style_pseudo_class('last-child');
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -463,6 +526,9 @@ export default class PanelMover {
         }
 
         this._lastTargetPanel = targetPanel;
+
+        // St may have dropped :first-child / :last-child from moved indicators
+        this._scheduleEdgeFix();
 
         // After relocating the indicators, re-assert Lilypad's collapsed/expanded
         // state on the now-active monitor so it stays consistent across switches.

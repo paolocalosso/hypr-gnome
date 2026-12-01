@@ -83,6 +83,15 @@ Mutter 51 also removed `Meta.Window.get_maximized()` (now
 (`button-press-event` and friends) are deprecated in 51 but still work, so they
 are left as they are for now.
 
+**First and last indicator of each box** (gnome-51 branch). St gives
+`:first-child`/`:last-child` in a deferred update and each box remembers whom
+it gave them to; when an indicator moves to another panel, the source box's
+late update can strip the class from it after the destination has set it.
+Themes that round the ends of a group with those classes (Open Bar's
+Trilands) then drew a moved indicator with the wrong corners. After every
+move `_moveBoxes` sets both classes again from what is visible in each box,
+60 ms and 400 ms later.
+
 ## Installing
 
 On a machine with a checkout:
