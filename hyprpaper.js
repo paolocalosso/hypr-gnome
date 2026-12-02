@@ -26,6 +26,7 @@
  * gets "obar-mon-<index>" when the dialog opens (see dialogBorderCss).
  */
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -226,9 +227,34 @@ function scheduleReload() {
     });
 }
 
+// Monitor under the pointer, when the menu is being opened by a click
+function pointerMonitor() {
+    let type;
+    try {
+        type = Clutter.get_current_event()?.type();
+    } catch (_) {
+        return -1;
+    }
+    const pointerEvents = [Clutter.EventType.BUTTON_PRESS, Clutter.EventType.BUTTON_RELEASE,
+        Clutter.EventType.TOUCH_BEGIN, Clutter.EventType.TOUCH_END];
+    if (!pointerEvents.includes(type))
+        return -1;
+    const [x, y] = global.get_pointer();
+    return Main.layoutManager.monitors.findIndex(m =>
+        x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
+}
+
+// Opened by a click, the menu is on the pointer's monitor. The source actor
+// is not reliable then: menus that open where you click (Shell Desktop
+// Icons) move a small anchor actor there just before opening, and its
+// allocation, which findIndexForActor reads, is still the old place until
+// the next layout, so the first click on another monitor took the colour of
+// the previous one. Opened from the keyboard, the source actor decides.
 function monitorIndexFor(boxPointer) {
     const layout = Main.layoutManager;
-    let index = -1;
+    let index = pointerMonitor();
+    if (index >= 0)
+        return index;
     for (const actor of [boxPointer._sourceActor, boxPointer]) {
         if (!actor)
             continue;
