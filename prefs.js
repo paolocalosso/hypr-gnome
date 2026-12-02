@@ -2051,6 +2051,23 @@ class OpenbarPrefs {
 
         rowbar += 1;
 
+        // Local patch (OPR): menu border color from the Hypr Paper wallpaper
+        let mbWallLbl = new Gtk.Label({
+            label: 'Border from Wallpaper',
+            halign: Gtk.Align.START,
+        });
+        menugrid.attach(mbWallLbl, 1, rowbar, 1, 1);
+
+        let mbWallSwitch = this.createSwitchWidget('mb-wallpaper', 'Accent color of the Hypr Paper wallpaper on the monitor where the menu opens (overrides Border Color)');
+        menugrid.attach(mbWallSwitch, 2, rowbar, 1, 1);
+        const syncMbColor = () => {
+            menubColorChooser.sensitive = !this._settings.get_boolean('mb-wallpaper');
+        };
+        syncMbColor();
+        this._settings.connect('changed::mb-wallpaper', syncMbColor);
+
+        rowbar += 1;
+
         // Add a Auto FG color switch for Menu
         let autohgMenuLabel = new Gtk.Label({
             label: 'Auto Highlight Color',

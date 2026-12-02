@@ -23,6 +23,7 @@ import Gio from 'gi://Gio';
 import Pango from 'gi://Pango';
 import GLib from 'gi://GLib';
 import * as Utils from './utils.js';
+import * as HyprPaper from './hyprpaper.js'; // Local patch (OPR)
 
 Gio._promisify(Gio.File.prototype, 'load_contents_async', 'load_contents_finish');
 Gio._promisify(Gio.File.prototype, 'move_async', 'move_finish');
@@ -2440,6 +2441,8 @@ function getStylesheet(obar, Me) {
                 ${menuContentStyle}
             }
         `;
+        // Local patch (OPR): per-monitor menu border color from the Hypr Paper wallpaper
+        stylesheet += HyprPaper.menuBorderCss(openmenuClass, borderAlpha);
 
         stylesheet += `
             ${openmenuClass}.popup-menu-item {

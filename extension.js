@@ -35,6 +35,7 @@ import {Extension, gettext as _} from 'resource:///org/gnome/shell/extensions/ex
 import * as Quantize from './quantize.js';
 import * as AutoThemes from './autothemes.js';
 import * as StyleSheets from './stylesheets.js';
+import * as HyprPaper from './hyprpaper.js'; // Local patch (OPR)
 
 Gio._promisify(Gio.File.prototype, "copy_async", "copy_finish");
 
@@ -213,6 +214,12 @@ export default class Openbar extends Extension {
                 AutoThemes.autoApplyBGPalette(this, darklight);
             }
         }
+    }
+
+    // Local patch (OPR): called by hyprpaper.js when the wallpaper colors change
+    reloadWallpaperStyle() {
+        if(this._settings && !this.disabling)
+            StyleSheets.reloadStyle(this, this);
     }
 
     _injectToFunction(parent, name, func) {
@@ -754,7 +761,8 @@ export default class Openbar extends Extension {
         // Local patch (OPR): Trilands corner radius per zone
         'tri-radius-custom', 'tri-radius-left-tl', 'tri-radius-left-tr', 'tri-radius-left-br', 'tri-radius-left-bl', 'tri-radius-center-tl', 'tri-radius-center-tr', 'tri-radius-center-br', 'tri-radius-center-bl', 'tri-radius-right-tl', 'tri-radius-right-tr', 'tri-radius-right-br', 'tri-radius-right-bl'];
         let keys = [...barKeys, ...menuKeys, 'autotheme-dark', 'autotheme-light', 'autotheme-refresh', 'accent-override', 'accent-color', 'apply-menu-shell',
-        'dashdock-style', 'dbgcolor', 'dbgalpha', 'dborder', 'dshadow'];
+        'dashdock-style', 'dbgcolor', 'dbgalpha', 'dborder', 'dshadow',
+        'mb-wallpaper']; // Local patch (OPR): handled in hyprpaper.js
         if(keys.includes(key)) {
             return;
         }
@@ -1538,6 +1546,8 @@ export default class Openbar extends Extension {
         // Add 'openbar' class to top panel and panelBox
         panel.add_style_class_name('openbar');
         Main.layoutManager.panelBox.add_style_class_name('openbar');
+        // Local patch (OPR): menu border color per monitor from Hypr Paper
+        HyprPaper.init(this);
         // Cause stylesheet to save and reload on Enable (also creates gtk css)
         StyleSheets.reloadStyle(this, this);
         // Add Open Bar Flatpak Overrides
@@ -1642,6 +1652,7 @@ export default class Openbar extends Extension {
 
         this._removeInjection(Calendar.Calendar.prototype, this._injections, "_rebuildCalendar");
         this._injections = [];
+        HyprPaper.dispose(); // Local patch (OPR)
 
         // Remove style class from Panel and PanelBox
         Main.layoutManager.panelBox.remove_style_class_name('openbar');
