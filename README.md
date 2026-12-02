@@ -77,9 +77,15 @@ SKIP_ALWAYS=         # componenti da saltare sempre su questo PC
 
 ## Storia
 
-Ogni cartella è stata importata con `git subtree`-style merge, quindi
-`git log -- extensions/hypr-paper` mostra tutta la storia del progetto
-originale. I vecchi repository restano come archivio.
+Ogni cartella è stata importata con un subtree merge, quindi la storia completa
+dei progetti originali è dentro il repository: è il secondo genitore di ogni
+commit "Import …". Per vederla:
+
+```bash
+git log --oneline 'HEAD^{/Import hypr-paper}^2'
+```
+
+I vecchi repository restano come archivio.
 
 Per riportare qui commit fatti nel frattempo su un vecchio repository:
 
