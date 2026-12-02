@@ -39,7 +39,7 @@ USER_COMPONENTS=(
     hypr-motion hypr-paper menu-switch-animation
     shell-desktop-icons gnome-spotlight theme
 )
-SYSTEM_COMPONENTS=(gnome-shell gdm)
+SYSTEM_COMPONENTS=(gnome-shell theme-root gdm)
 
 describe() {
     case "$1" in
@@ -55,6 +55,7 @@ describe() {
         gnome-spotlight)       echo "Launchpad Search / gnome-spotlight (build con bun)" ;;
         theme)                 echo "Tema GTK vince_mag-dark-gruvbox (link ~/.themes, gtk-3.0, gtk-4.0)" ;;
         gnome-shell)           echo "gnome-shell patchato + hook apt (sudo, solo con --system)" ;;
+        theme-root)            echo "Tema GTK anche per le app aperte da root (link in /root, sudo, solo con --system)" ;;
         gdm)                   echo "Schermata di login GDM (sudo, interattivo, solo con --system)" ;;
     esac
 }
@@ -286,6 +287,34 @@ do_theme() {
 # ── Componenti di sistema (--system) ──────────────────────────────────────────
 do_gnome-shell() { ( cd "$REPO/shell/blur-my-rounded-window-corners" && bash install.sh ); }
 do_gdm()         { sudo bash "$REPO/css/gdm-custom/gdm-custom.sh"; }
+
+# Come relink, ma nella home di root (sudo nautilus, synaptic...).
+relink_root() {
+    # $1 link da creare (sotto /root), $2 destinazione nel repo
+    local link="$1" target="$2" backup
+    if sudo test -L "$link" && [[ "$(sudo readlink -f "$link")" == "$(readlink -f "$target")" ]]; then
+        echo "  $link → già nel repo"
+        return 0
+    fi
+    if sudo test -e "$link" || sudo test -L "$link"; then
+        backup="$link.bak-hypr-gnome-$STAMP"
+        echo "  NOTA: cambio il link del tema GTK $link (il vecchio resta come backup)"
+        sudo test -L "$link" && echo "  $link puntava a $(sudo readlink -f "$link" || echo '(link rotto)')"
+        sudo mv "$link" "$backup" || return 1
+        echo "  backup: $backup"
+    fi
+    sudo mkdir -p "$(dirname "$link")" || return 1
+    sudo ln -s "$target" "$link" && echo "  $link → $target"
+}
+
+do_theme-root() {
+    local t="$REPO/css/vince_mag-dark-gruvbox" root_home
+    root_home="$(getent passwd root | cut -d: -f6)"
+    root_home="${root_home:-/root}"
+    relink_root "$root_home/.themes/vince_mag-dark-gruvbox" "$t"        || return 1
+    relink_root "$root_home/.config/gtk-3.0"               "$t/gtk-3.0" || return 1
+    relink_root "$root_home/.config/gtk-4.0"               "$t/gtk-4.0" || return 1
+}
 
 # ── Esecuzione ────────────────────────────────────────────────────────────────
 DONE=(); FAILED=(); SKIPPED=()

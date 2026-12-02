@@ -33,7 +33,7 @@ Poi logout/login (Wayland carica il codice nuovo delle estensioni solo così).
 | `extensions/menu-switch-animation` | animazione dei menù della barra | `menu-switch-animation` |
 | `extensions/shell-desktop-icons` | icone del desktop disegnate dalla Shell | `shell-desktop-icons` |
 | `extensions/gnome-spotlight` | Launchpad Search (TypeScript, build con bun) | `gnome-spotlight` |
-| `css/vince_mag-dark-gruvbox` | tema GTK/Shell | `theme` |
+| `css/vince_mag-dark-gruvbox` | tema GTK/Shell | `theme`, `theme-root` (sudo) |
 | `css/gdm-custom` | personalizzazione GDM | `gdm` (sudo) |
 
 `./install.sh --list` elenca i componenti; `--only a,b` e `--skip a,b`
@@ -50,7 +50,12 @@ restringono l'installazione.
   copiato nella nuova posizione.
 - **`--system`**: in più ricostruisce gnome-shell patchato (solo se non lo è
   già; 15-30 minuti) e installa l'hook apt, poi lancia `gdm-custom.sh`
-  (interattivo). Chiede la password di sudo.
+  (interattivo). Chiede la password di sudo. Fa anche puntare
+  `/root/.themes/vince_mag-dark-gruvbox`, `/root/.config/gtk-3.0` e
+  `/root/.config/gtk-4.0` al tema del repository, così le poche app aperte da
+  root (`sudo nautilus`, synaptic) hanno lo stesso aspetto; i vecchi restano
+  come `*.bak-hypr-gnome-<data>`. Solo questo passo:
+  `./install.sh --system --only theme-root`.
 - **`--force`**: passato agli installer `*-patched`, che altrimenti si fermano
   se l'estensione installata è stata modificata a mano (in quel caso
   `./pull-installed.sh` nella cartella del componente la riporta nel repo).
