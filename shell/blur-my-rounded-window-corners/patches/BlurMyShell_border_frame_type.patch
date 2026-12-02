@@ -1,0 +1,65 @@
+Blur windows whose titlebar was removed (BORDER frame type).
+
+check_blur only accepted the NORMAL, DIALOG and MODAL_DIALOG frame types. A
+window whose decorations were stripped down to a border — which is what Unite
+does through the _MOTIF_WM_HINTS hint — reports Meta.FrameType.BORDER and was
+rejected.
+
+This normally goes unnoticed, because the hint is applied after the window has
+been blurred. But X11 clients that destroy and recreate their window keep the
+hint on it: Electron apps closed to the tray and restored come back as a new
+MetaWindow that is already BORDER, so they were never blurred again.
+
+Accept the BORDER frame type when the window type is a normal window or a
+dialog, so menus, tooltips and other popups stay excluded.
+
+Re-apply after every resync of the BMS tarball from upstream:
+    cd blur-my-shell@aunetx && patch -p1 --forward < BlurMyShell_border_frame_type.patch
+
+--- a/components/applications.js	2026-10-28 13:39:57.861000000 +0100
++++ b/components/applications.js	2026-10-28 13:39:57.880000000 +0100
+@@ -307,6 +307,31 @@
+     /// - * matches any sequence of characters
+     /// - ? matches any single character
+     /// - Matching is case-insensitive
++    /// Whether the window is a top-level window that should get the blur
++    /// (normal windows and dialogs, not menus, tooltips, etc).
++    ///
++    /// Windows whose titlebar was removed (e.g. by Unite, through the
++    /// _MOTIF_WM_HINTS "border only" hint) report a BORDER frame type, so they
++    /// are recognised by their window type instead. This matters for X11
++    /// clients that are destroyed and recreated with the hint already set,
++    /// like Electron apps restored from the tray: without it, the recreated
++    /// window is never blurred again.
++    is_blurrable_window_type(meta_window) {
++        const frame_type = meta_window.get_frame_type();
++        if ([
++            Meta.FrameType.NORMAL,
++            Meta.FrameType.DIALOG,
++            Meta.FrameType.MODAL_DIALOG
++        ].includes(frame_type))
++            return true;
++
++        return frame_type === Meta.FrameType.BORDER && [
++            Meta.WindowType.NORMAL,
++            Meta.WindowType.DIALOG,
++            Meta.WindowType.MODAL_DIALOG
++        ].includes(meta_window.get_window_type());
++    }
++
+     check_blur(meta_window) {
+         const window_wm_class = meta_window.get_wm_class();
+         const enable_all = this.settings.applications.ENABLE_ALL;
+@@ -321,11 +346,7 @@
+             && ((enable_all && !matchesAnyPattern(window_wm_class, this._compiled_blacklist))
+                 || (!enable_all && matchesAnyPattern(window_wm_class, this._compiled_whitelist))
+             )
+-            && [
+-                Meta.FrameType.NORMAL,
+-                Meta.FrameType.DIALOG,
+-                Meta.FrameType.MODAL_DIALOG
+-            ].includes(meta_window.get_frame_type())
++            && this.is_blurrable_window_type(meta_window)
+         ) {
+             // only blur the window if it is not already done
+             if (!meta_window.blur_actor)

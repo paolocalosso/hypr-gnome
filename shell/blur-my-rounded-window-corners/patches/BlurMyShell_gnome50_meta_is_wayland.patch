@@ -1,0 +1,20 @@
+--- a/components/applications.js
++++ b/components/applications.js
+@@ -1,5 +1,6 @@
+ import Meta from 'gi://Meta';
+ import Gio from 'gi://Gio';
++import GLib from 'gi://GLib';
+ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+ import { ApplicationsService } from '../dbus/services.js';
+@@ -364,7 +365,9 @@
+     compute_allocation(meta_window) {
+         const scale_monitor_framebuffer = this.mutter_gsettings.get_strv('experimental-features')
+             .includes('scale-monitor-framebuffer');
+-        const is_wayland = Meta.is_wayland_compositor();
++        const is_wayland = (typeof Meta.is_wayland_compositor === 'function')
++            ? Meta.is_wayland_compositor()
++            : (GLib.getenv('XDG_SESSION_TYPE') === 'wayland');
+         const monitor_index = meta_window.get_monitor();
+         // check if the window is using wayland, or xwayland/xorg for rendering
+         const scale = !scale_monitor_framebuffer && is_wayland && meta_window.get_client_type() == 0

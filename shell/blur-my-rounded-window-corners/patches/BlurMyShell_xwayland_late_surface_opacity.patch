@@ -1,0 +1,60 @@
+Apply window opacity to XWayland surfaces that attach after the blur is created.
+
+`set_window_opacity` makes a window translucent by walking the *children* of its
+window actor and setting the opacity on each one that is not the blur actor.
+XWayland clients (Electron/Chromium based apps such as Tabby or Claude Desktop)
+only get their surface actor attached to the window actor after the blur has
+been set up, so the call made from `create_blur_effect` finds no child to act
+on. The blur actor itself is created, sized, stacked and shown correctly — it is
+simply hidden behind a window that stayed fully opaque.
+
+The blur therefore appears only once something calls `set_window_opacity` again,
+which is what focusing another window (the unfocused branch of
+`set_focus_for_window`) or minimizing and restoring ends up doing. Wayland
+native clients already have their surface actor in place and are unaffected.
+
+Re-applying the opacity on 'child-added' covers the late surface actor as soon
+as it shows up. This mirrors the 'child-added' workaround upstream already uses
+for X11 windows with static blur. `set_window_opacity` skips children that
+already carry the requested opacity, so the handler is idempotent, and it never
+destroys or recreates the blur.
+
+Re-apply after every resync of the BMS tarball from upstream:
+    cd blur-my-shell@aunetx && patch -p1 --forward < BlurMyShell_xwayland_late_surface_opacity.patch
+
+--- a/components/applications.js	2026-08-17 00:18:42.633000000 +0200
++++ b/components/applications.js	2026-08-17 00:18:42.766000000 +0200
+@@ -385,6 +385,33 @@
+         // set the window actor's opacity
+         this.set_window_opacity(window_actor, this.settings.applications.OPACITY);
+ 
++        // XWayland clients (Electron/Chromium based apps in particular) only get
++        // their surface actor attached to the window actor after the blur has
++        // been set up. `set_window_opacity` walks the window actor's children,
++        // so at this point it finds nothing to make translucent: the blur actor
++        // is correctly sized and stacked underneath, but the window painted on
++        // top of it stays fully opaque and hides it. The blur only shows up once
++        // something calls `set_window_opacity` again — which is what focusing
++        // another window or minimizing and restoring ends up doing.
++        //
++        // Re-apply the opacity whenever a child is added to the window actor, so
++        // the late surface actor gets it as soon as it appears. This mirrors the
++        // 'child-added' workaround upstream already uses for X11 static blur.
++        // `set_window_opacity` skips children that already have the right
++        // opacity, so this is idempotent and safe to run on every addition.
++        if (!this.settings.applications.STATIC_BLUR) {
++            this.connections.connect(
++                window_actor, 'child-added',
++                _ => {
++                    if (this.focused_window_pid !== pid
++                        || !this.settings.applications.DYNAMIC_OPACITY)
++                        this.set_window_opacity(
++                            window_actor, this.settings.applications.OPACITY
++                        );
++                }
++            );
++        }
++
+         // update corner radius based on window state
+         this.update_corner_radius(meta_window);
+ 

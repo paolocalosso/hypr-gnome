@@ -1,0 +1,250 @@
+Add a user settable background color for popup surfaces.
+
+Upstream only offers the three fixed background variants of
+styles/popup/base.css (transparent/light/dark, plus automatic detection).
+This adds 'custom-background' and 'background-color' to the popup schema:
+when enabled, popup surfaces are painted with the chosen color and opacity
+while the selected variant keeps styling their contents.
+
+The color is applied as an inline declaration on each blurred surface, which
+is what lets it win over the `background: ... !important` rules of the
+stylesheet: St appends inline declarations after the ones matched from
+stylesheets, importance included, and keeps the last one it walks over
+(see _st_theme_node_ensure_background and ensure_properties in
+gnome-shell/src/st/st-theme-node.c).
+
+Re-apply after every resync of the BMS tarball from upstream:
+    cd blur-my-shell@aunetx && patch -p1 --forward < BlurMyShell_popup_background_color.patch
+    glib-compile-schemas schemas/
+
+The declaration is applied whenever 'custom-background' is on, independently of
+'override-background': the inline style alone repaints the surface, so the
+style variant and its !important rules over the contents of the popups are not
+needed and can stay off, leaving another theming extension in charge of them.
+
+--- a/components/popup/surface_signals.js
++++ b/components/popup/surface_signals.js
+@@ -101,6 +101,8 @@
+             this.surface.corner_radius.key,
+             'override-background',
+             'style-popup',
++            'custom-background',
++            'background-color',
+         ].forEach(key => {
+             const id = this.surface.settings.popup.settings.connect(
+                 `changed::${key}`,
+--- a/components/popup/surface_style.js
++++ b/components/popup/surface_style.js
+@@ -1,3 +1,5 @@
++const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
++
+ export const PopupBlurSurfaceStyle = class PopupBlurSurfaceStyle {
+     constructor(surface) {
+         this.surface = surface;
+@@ -14,9 +16,16 @@
+     }
+ 
+     update_target_style() {
++        const popup = this.surface.settings.popup;
++
++        // A custom background is applied on its own, without the style variant:
++        // the inline declaration is enough to repaint the surface, and leaving
++        // 'override-background' off keeps the !important rules of
++        // styles/popup/base.css away from the contents of the popups, which is
++        // what lets another theming extension keep styling them.
+         if (
+             !this.surface.target.set_style
+-            || !this.surface.settings.popup.OVERRIDE_BACKGROUND
++            || (!popup.OVERRIDE_BACKGROUND && !popup.CUSTOM_BACKGROUND)
+         ) {
+             this.restore_target_style();
+             return;
+@@ -28,6 +37,7 @@
+         try {
+             this.surface.target.set_style(
+                 `${base_style}${separator}border-radius: ${this.surface.get_corner_radius()}px;`
++                + this.get_background_declaration()
+             );
+             this.target_style_set = true;
+         } catch (e) {
+@@ -35,6 +45,28 @@
+         }
+     }
+ 
++    /// The background of a popup surface comes from a fixed rgba() in
++    /// styles/popup/base.css, one per style variant, so a user chosen color can
++    /// only be applied inline. That takes precedence even over the
++    /// `background: ... !important` rules of the stylesheet: St appends inline
++    /// declarations after the ones matched from stylesheets, importance
++    /// included, and keeps the last declaration it walks over.
++    ///
++    /// Only the surfaces themselves are repainted this way. Everything the
++    /// variant draws inside them (submenu boxes, notification tiles, quick
++    /// toggles, labels) keeps the style of the selected variant, which is what
++    /// keeps the contents readable whatever the chosen color is.
++    get_background_declaration() {
++        if (!this.surface.settings.popup.CUSTOM_BACKGROUND)
++            return '';
++
++        const [red, green, blue, alpha] = this.surface.settings.popup.BACKGROUND_COLOR;
++        const channel = value => Math.round(clamp(Number(value) || 0, 0, 1) * 255);
++        const opacity = clamp(Number(alpha) || 0, 0, 1);
++
++        return ` background-color: rgba(${channel(red)}, ${channel(green)}, ${channel(blue)}, ${opacity.toFixed(3)});`;
++    }
++
+     restore_target_style() {
+         if (!this.target_style_set || !this.surface.target.set_style)
+             return;
+--- a/conveniences/keys.js
++++ b/conveniences/keys.js
+@@ -114,6 +114,8 @@
+             { type: Type.I, name: "dialog-corner-radius" },
+             { type: Type.B, name: "override-background" },
+             { type: Type.I, name: "style-popup" },
++            { type: Type.B, name: "custom-background" },
++            { type: Type.C, name: "background-color" },
+         ]
+     },
+     {
+--- a/preferences/popup.js
++++ b/preferences/popup.js
+@@ -25,7 +25,10 @@
+         'dialog_corner_radius',
+         'corner_radius_not_found_row',
+         'override_background',
+-        'style_popup'
++        'style_popup',
++        'custom_background',
++        'background_color',
++        'background_opacity'
+     ],
+ }, class PopupBlur extends Adw.PreferencesPage {
+     constructor(preferences, pipelines_manager, pipelines_page) {
+@@ -94,6 +97,40 @@
+             'style-popup', this._style_popup, 'selected',
+             Gio.SettingsBindFlags.DEFAULT
+         );
++        this.preferences.popup.settings.bind(
++            'custom-background', this._custom_background, 'active',
++            Gio.SettingsBindFlags.DEFAULT
++        );
++
++        this.initialize_background_color();
++    }
++
++    /// The color and the opacity are the two halves of a single '(dddd)' key, so
++    /// they cannot be bound to gsettings and are wired by hand instead. Both
++    /// widgets are given their value before being connected, in order not to
++    /// write the key back while reading it.
++    initialize_background_color() {
++        const [red, green, blue, alpha] = this.preferences.popup.BACKGROUND_COLOR;
++
++        const rgba = this._background_color.get_rgba().copy();
++        [rgba.red, rgba.green, rgba.blue, rgba.alpha] = [red, green, blue, 1.0];
++        this._background_color.set_rgba(rgba);
++        this._background_opacity.set_value(alpha);
++
++        this._background_color.connect(
++            'color-set', () => this.update_background_color()
++        );
++        this._background_opacity.connect(
++            'value-changed', () => this.update_background_color()
++        );
++    }
++
++    update_background_color() {
++        const rgba = this._background_color.get_rgba();
++
++        this.preferences.popup.BACKGROUND_COLOR = [
++            rgba.red, rgba.green, rgba.blue, this._background_opacity.get_value()
++        ];
+     }
+ 
+     change_blur_mode(is_static_blur, first_run) {
+--- a/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml
++++ b/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml
+@@ -677,6 +677,16 @@
+             <default>3</default>
+             <summary>Enum to select the style of popup surfaces (0 transparent, 1 light, 2 dark, 3 automatic)</summary>
+         </key>
++        <!-- CUSTOM BACKGROUND -->
++        <key type="b" name="custom-background">
++            <default>false</default>
++            <summary>Boolean, whether to paint popup surfaces with 'background-color' instead of the color of the selected style</summary>
++        </key>
++        <!-- BACKGROUND COLOR -->
++        <key type="(dddd)" name="background-color">
++            <default>(0.176,0.176,0.196,0.22)</default>
++            <summary>Color of popup surfaces when 'custom-background' is enabled, the alpha channel being their opacity</summary>
++        </key>
+     </schema>
+ 
+     <!-- HIDETOPBAR -->
+--- a/ui/popup.ui
++++ b/ui/popup.ui
+@@ -196,6 +196,51 @@
+                 </child>
+               </object>
+             </child>
++
++            <child>
++              <object class="AdwSwitchRow" id="custom_background">
++                <property name="title" translatable="yes">Custom color</property>
++                <property name="subtitle" translatable="yes">Paint the popups with a color of your own instead of the one of the background style.</property>
++              </object>
++            </child>
++
++            <child>
++              <object class="AdwActionRow">
++                <property name="title" translatable="yes">Color</property>
++                <property name="subtitle" translatable="yes">The color of the popup background.</property>
++                <property name="activatable-widget">background_color</property>
++                <property name="sensitive" bind-source="custom_background" bind-property="active" bind-flags="sync-create" />
++
++                <child>
++                  <object class="GtkColorButton" id="background_color">
++                    <property name="valign">center</property>
++                    <property name="use-alpha">false</property>
++                    <property name="show-editor">true</property>
++                  </object>
++                </child>
++              </object>
++            </child>
++
++            <child>
++              <object class="AdwActionRow">
++                <property name="title" translatable="yes">Opacity</property>
++                <property name="subtitle" translatable="yes">The opacity of the popup background, a low value letting more of the blur show through.</property>
++                <property name="activatable-widget">background_opacity_scale</property>
++                <property name="sensitive" bind-source="custom_background" bind-property="active" bind-flags="sync-create" />
++
++                <child>
++                  <object class="GtkScale" id="background_opacity_scale">
++                    <property name="valign">center</property>
++                    <property name="hexpand">true</property>
++                    <property name="width-request">200px</property>
++                    <property name="draw-value">true</property>
++                    <property name="value-pos">right</property>
++                    <property name="digits">2</property>
++                    <property name="adjustment">background_opacity</property>
++                  </object>
++                </child>
++              </object>
++            </child>
+           </object>
+         </child>
+       </object>
+@@ -250,6 +295,12 @@
+     <property name="step-increment">1</property>
+   </object>
+ 
++  <object class="GtkAdjustment" id="background_opacity">
++    <property name="lower">0.0</property>
++    <property name="upper">1.0</property>
++    <property name="step-increment">0.01</property>
++  </object>
++
+   <object class="GtkStringList" id="style_popup_model">
+     <items>
+       <item translatable="yes">Transparent</item>

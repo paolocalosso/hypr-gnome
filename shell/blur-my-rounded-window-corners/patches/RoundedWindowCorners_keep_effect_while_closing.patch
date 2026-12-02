@@ -1,0 +1,57 @@
+diff --git a/rounded-window-corners@fxgn/manager/event_manager.js b/rounded-window-corners@fxgn/manager/event_manager.js
+index dc40d91..d046b5a 100644
+--- a/rounded-window-corners@fxgn/manager/event_manager.js
++++ b/rounded-window-corners@fxgn/manager/event_manager.js
+@@ -2,6 +2,7 @@
+  * @file Manages connections between gnome shell events and the rounded corners
+  * effect. See {@link enableEffect} for more information.
+  */
++import GObject from 'gi://GObject';
+ import { logDebug } from '../utils/log.js';
+ import { prefs } from '../utils/settings.js';
+ import * as handlers from './event_handlers.js';
+@@ -43,8 +44,9 @@ export function enableEffect() {
+     connect(wm, 'minimize', (_, actor) => handlers.onMinimize(actor));
+     // Window unminimized.
+     connect(wm, 'unminimize', (_, actor) => handlers.onUnminimize(actor));
+-    // When closing the window, remove the effect from it.
+-    connect(wm, 'destroy', (_, actor) => removeEffectFrom(actor));
++    // When closing the window, remove the effect from it once the close
++    // animation is over.
++    connect(wm, 'destroy', (_, actor) => removeEffectOnceClosed(actor));
+     // When windows are restacked, the order of shadow actors as well.
+     connect(global.display, 'restacked', handlers.onRestacked);
+ }
+@@ -154,6 +156,32 @@ function applyEffectTo(actor) {
+     });
+     handlers.onAddEffect(actor);
+ }
++/**
++ * Remove the effect from a closing window once its actor is gone.
++ *
++ * The window manager emits 'destroy' when the close animation starts, not when
++ * it ends: removing the effect right away shows the window with square corners,
++ * and without its shadow, for the whole animation. The window only stops being
++ * tracked here; the effect stays until the actor is destroyed at the end of the
++ * animation. The shadow follows the scale and position of the window through
++ * its bindings, and now its opacity too, since closing fades the window out.
++ *
++ * @param actor - The window actor that is being closed.
++ */
++function removeEffectOnceClosed(actor) {
++    if (!actor) {
++        return;
++    }
++    disconnectAll(actor);
++    if (actor.metaWindow) {
++        disconnectAll(actor.metaWindow);
++    }
++    const shadow = actor.rwcCustomData?.shadow;
++    if (shadow) {
++        actor.bind_property('opacity', shadow, 'opacity', GObject.BindingFlags.SYNC_CREATE);
++    }
++    actor.connect('destroy', () => handlers.onRemoveEffect(actor));
++}
+ /**
+  * Remove the effect from a window.
+  *

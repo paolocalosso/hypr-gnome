@@ -1,0 +1,426 @@
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/components/application_menus.js b/blur-my-shell@aunetx/components/application_menus.js
+--- a/blur-my-shell@aunetx/components/application_menus.js	1970-01-01 01:00:00.000000000 +0100
++++ b/blur-my-shell@aunetx/components/application_menus.js	2026-11-18 10:16:40.245450860 +0100
+@@ -0,0 +1,206 @@
++import Meta from 'gi://Meta';
++
++import { Connections } from '../conveniences/connections.js';
++import { DummyPipeline } from '../conveniences/dummy_pipeline.js';
++import { PaintSignals } from '../conveniences/paint_signals.js';
++
++const BLUR_ACTOR_NAME = 'bms-app-menu-blurred-widget';
++
++// GTK popovers and the menus of other Wayland clients are xdg_popups, which mutter types as
++// dropdown or popup menus.
++const WAYLAND_MENU_TYPES = [
++    Meta.WindowType.DROPDOWN_MENU,
++    Meta.WindowType.POPUP_MENU,
++];
++
++// X11 clients, through XWayland, give their override-redirect menus an EWMH type: GTK uses
++// the dropdown and popup menu types, Chromium and Electron (--ozone-platform=x11) use the plain
++// menu type for context menus and <select> popups, and combo is used by older toolkits.
++const X11_MENU_TYPES = [
++    ...WAYLAND_MENU_TYPES,
++    Meta.WindowType.MENU,
++    Meta.WindowType.COMBO,
++];
++
++/// Blurs the menus of applications, which are windows of their own and are left out by the
++/// blur of the application windows. Wayland menus (GTK popovers...) and X11 menus of XWayland
++/// clients are both handled.
++///
++/// The blur always uses the dynamic native blur, whatever the blur mode of the applications: a
++/// menu is drawn over other windows, which the static blur doesn't show. It covers the frame
++/// of the menu, with the menu corner radius; it is not cut to the exact shape the menu draws,
++/// as the native blur reads the framebuffer and can't be masked by an outer effect.
++export const ApplicationMenus = class ApplicationMenus {
++    constructor(settings, effects_manager, applications) {
++        this.settings = settings;
++        this.effects_manager = effects_manager;
++        this.applications = applications;
++        this.connections = new Connections();
++        this.paint_signals = new PaintSignals(this.connections);
++        // every tracked window, mapped to its blur once it is blurred
++        this.windows = new Map();
++        this.enabled = false;
++    }
++
++    enable() {
++        if (this.enabled)
++            return;
++        this.enabled = true;
++
++        global.get_window_actors().forEach(window_actor => {
++            if (window_actor.meta_window)
++                this.track(window_actor.meta_window);
++        });
++        this.connections.connect(
++            global.display,
++            'window-created',
++            (_display, meta_window) => {
++                if (meta_window)
++                    this.track(meta_window);
++            }
++        );
++    }
++
++    /// The type of a Wayland popup is only known some time after its window is created, and the
++    /// window actor of an X11 menu may not exist yet when the window is created.
++    track(meta_window) {
++        if (this.windows.has(meta_window))
++            return;
++
++        this.windows.set(meta_window, null);
++        this.connections.connect(
++            meta_window,
++            ['notify::window-type', 'notify::wm-class', 'shown'],
++            () => this.check_blur(meta_window)
++        );
++        this.connections.connect(
++            meta_window, 'unmanaging',
++            () => this.untrack(meta_window)
++        );
++        this.check_blur(meta_window);
++    }
++
++    is_menu(meta_window) {
++        const types = meta_window.get_client_type() === Meta.WindowClientType.X11
++            ? X11_MENU_TYPES
++            : WAYLAND_MENU_TYPES;
++        return types.includes(meta_window.get_window_type());
++    }
++
++    /// The window whose rules a menu follows. A submenu's parent is another menu, so the
++    /// top-level window is used. X11 override-redirect menus often have no transient parent:
++    /// they follow their own WM_CLASS, which Chromium and GTK set to the application's, or else
++    /// the focused window, which is the one they were opened from.
++    get_owner(meta_window) {
++        const root = meta_window.find_root_ancestor?.() ?? meta_window;
++        if (root !== meta_window && root.get_wm_class())
++            return root;
++        if (meta_window.get_wm_class())
++            return meta_window;
++        return global.display.focus_window ?? meta_window;
++    }
++
++    check_blur(meta_window) {
++        if (!this.windows.has(meta_window))
++            return;
++
++        const should_blur = this.is_menu(meta_window)
++            && this.applications.matches_rules(this.get_owner(meta_window));
++        const blurred = this.windows.get(meta_window);
++
++        if (should_blur && !blurred)
++            this.blur(meta_window);
++        else if (!should_blur && blurred)
++            this.remove_blur(meta_window);
++    }
++
++    blur(meta_window) {
++        const window_actor = meta_window.get_compositor_private();
++        if (!window_actor)
++            return;
++
++        const pipeline = new DummyPipeline(
++            this.effects_manager,
++            this.settings.applications,
++            null,
++            {
++                corner_radius_key: 'menu-corner-radius',
++                corner_radius_getter: () => this.settings.applications.MENU_CORNER_RADIUS,
++            }
++        );
++        const [blur_actor, bg_manager] = pipeline.create_background_with_effect(
++            window_actor, BLUR_ACTOR_NAME
++        );
++        const menu = { window_actor, pipeline, blur_actor, bg_manager };
++        this.windows.set(meta_window, menu);
++
++        if (this.settings.HACKS_LEVEL === 1)
++            this.paint_signals.connect(blur_actor, pipeline.effect);
++
++        const repaint = () => {
++            if (blur_actor.mapped)
++                pipeline.repaint_effect();
++        };
++        this.connections.connect(meta_window, 'size-changed', () => this.update_size(meta_window));
++        this.connections.connect(meta_window, 'position-changed', repaint);
++        this.connections.connect(window_actor, ['notify::x', 'notify::y'], repaint);
++        // XWayland attaches the surface of an X11 menu after its window actor is created: the
++        // blur stays first, under it, but the frame is only known once the surface is there
++        this.connections.connect(window_actor, 'child-added', () => {
++            window_actor.set_child_below_sibling(blur_actor, null);
++            this.update_size(meta_window);
++        });
++        this.update_size(meta_window);
++    }
++
++    update_size(meta_window) {
++        const menu = this.windows.get(meta_window);
++        if (!menu)
++            return;
++
++        const allocation = this.applications.compute_allocation(meta_window);
++        menu.blur_actor.x = allocation.x;
++        menu.blur_actor.y = allocation.y;
++        menu.blur_actor.width = allocation.width;
++        menu.blur_actor.height = allocation.height;
++    }
++
++    remove_blur(meta_window) {
++        const menu = this.windows.get(meta_window);
++        if (!menu)
++            return;
++
++        // the signals of the meta window mix tracking and blur, so the window is tracked anew
++        this.untrack(meta_window);
++        this.track(meta_window);
++    }
++
++    untrack(meta_window) {
++        const menu = this.windows.get(meta_window);
++        this.windows.delete(meta_window);
++        this.connections.disconnect_all_for(meta_window);
++        if (!menu)
++            return;
++
++        this.connections.disconnect_all_for(menu.window_actor);
++        this.paint_signals.disconnect_all_for_actor(menu.blur_actor);
++        menu.pipeline.destroy();
++        menu.bg_manager.destroy();
++        menu.blur_actor.destroy();
++    }
++
++    /// The rules of the applications changed: every menu is checked again.
++    update_all_windows() {
++        [...this.windows.keys()].forEach(meta_window => this.check_blur(meta_window));
++    }
++
++    disable() {
++        if (!this.enabled)
++            return;
++        this.enabled = false;
++
++        [...this.windows.keys()].forEach(meta_window => this.untrack(meta_window));
++        this.connections.disconnect_all();
++        this.paint_signals.disconnect_all();
++    }
++};
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/components/applications.js b/blur-my-shell@aunetx/components/applications.js
+--- a/blur-my-shell@aunetx/components/applications.js	2026-11-18 10:16:40.206522124 +0100
++++ b/blur-my-shell@aunetx/components/applications.js	2026-11-18 10:16:40.245532832 +0100
+@@ -7,6 +7,7 @@
+ import { PaintSignals } from '../conveniences/paint_signals.js';
+ import { DummyPipeline } from '../conveniences/dummy_pipeline.js';
+ import { Pipeline } from '../conveniences/pipeline.js';
++import { ApplicationMenus } from './application_menus.js';
+ 
+ 
+ /// Converts a wildcard pattern to a RegExp object.
+@@ -72,6 +73,9 @@
+ 
+         // compile initial patterns
+         this._update_patterns();
++
++        // menus are windows of their own, blurred by a component of their own
++        this.menus = new ApplicationMenus(settings, effects_manager, this);
+     }
+ 
+     /// Updates the compiled whitelist and blacklist patterns from settings.
+@@ -125,6 +129,15 @@
+         );
+ 
+         this.connect_to_overview();
++
++        this.update_menus();
++    }
++
++    /// Enables or disables the blur of the application menus, following the preference.
++    update_menus() {
++        this.menus.disable();
++        if (this.settings.applications.BLUR_MENUS)
++            this.menus.enable();
+     }
+ 
+     /// Initializes the dynamic opacity for windows, without touching to the connections.
+@@ -196,6 +209,8 @@
+ 
+             windows.forEach(meta_window => this.track_new(meta_window));
+         }
++
++        this.menus.update_all_windows();
+     }
+ 
+     /// Adds the needed signals to every new tracked window, and adds blur if
+@@ -332,9 +347,24 @@
+         ].includes(meta_window.get_window_type());
+     }
+ 
+-    check_blur(meta_window) {
++    /// Whether the window is selected by the user rules: not blacklisted when
++    /// blurring all windows, whitelisted otherwise. Also used for the menus,
++    /// with the window they belong to.
++    matches_rules(meta_window) {
++        if (!meta_window)
++            return false;
++
+         const window_wm_class = meta_window.get_wm_class();
+         const enable_all = this.settings.applications.ENABLE_ALL;
++
++        return window_wm_class !== ""
++            && ((enable_all && !matchesAnyPattern(window_wm_class, this._compiled_blacklist))
++                || (!enable_all && matchesAnyPattern(window_wm_class, this._compiled_whitelist))
++            );
++    }
++
++    check_blur(meta_window) {
++        const window_wm_class = meta_window.get_wm_class();
+         if (window_wm_class)
+             this._log(`pid ${meta_window.bms_pid} associated to wm class name ${window_wm_class}`);
+ 
+@@ -342,10 +372,7 @@
+         // if we are in blacklist mode and the window is not blacklisted
+         // or if we are in whitelist mode and the window is whitelisted
+         if (
+-            window_wm_class !== ""
+-            && ((enable_all && !matchesAnyPattern(window_wm_class, this._compiled_blacklist))
+-                || (!enable_all && matchesAnyPattern(window_wm_class, this._compiled_whitelist))
+-            )
++            this.matches_rules(meta_window)
+             && this.is_blurrable_window_type(meta_window)
+         ) {
+             // only blur the window if it is not already done
+@@ -687,6 +714,7 @@
+         this._log("removing blur from applications...");
+ 
+         this.service?.unexport();
++        this.menus.disable();
+         delete this.mutter_gsettings;
+ 
+         this.meta_window_map.forEach((_meta_window, pid) => {
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/conveniences/keys.js b/blur-my-shell@aunetx/conveniences/keys.js
+--- a/blur-my-shell@aunetx/conveniences/keys.js	2026-11-18 10:16:40.206844566 +0100
++++ b/blur-my-shell@aunetx/conveniences/keys.js	2026-11-18 10:16:40.247202865 +0100
+@@ -68,6 +68,8 @@
+             { type: Type.I, name: "opacity" },
+             { type: Type.B, name: "dynamic-opacity" },
+             { type: Type.B, name: "blur-on-overview" },
++            { type: Type.B, name: "blur-menus" },
++            { type: Type.I, name: "menu-corner-radius" },
+             { type: Type.B, name: "enable-all" },
+             { type: Type.AS, name: "whitelist" },
+             { type: Type.AS, name: "blacklist" },
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/extension.js b/blur-my-shell@aunetx/extension.js
+--- a/blur-my-shell@aunetx/extension.js	2026-11-18 10:16:40.207286941 +0100
++++ b/blur-my-shell@aunetx/extension.js	2026-11-18 10:16:40.249897839 +0100
+@@ -564,6 +564,12 @@
+         });
+ 
+         // application enable-all changed
++        // menus blur toggled on/off (the menu corner radius is followed by the pipelines)
++        this._settings.applications.BLUR_MENUS_changed(() => {
++            if (this._settings.applications.BLUR)
++                this._applications_blur.update_menus();
++        });
++
+         this._settings.applications.ENABLE_ALL_changed(() => {
+             if (this._settings.applications.BLUR)
+                 this._applications_blur.update_all_windows();
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/preferences/applications.js b/blur-my-shell@aunetx/preferences/applications.js
+--- a/blur-my-shell@aunetx/preferences/applications.js	2026-11-18 10:16:40.209818465 +0100
++++ b/blur-my-shell@aunetx/preferences/applications.js	2026-11-18 10:16:40.255599524 +0100
+@@ -45,6 +45,9 @@
+         'opacity',
+         'dynamic_opacity',
+         'blur_on_overview',
++        'blur_menus',
++        'menu_corner_radius_row',
++        'menu_corner_radius',
+         'enable_all',
+         'whitelist',
+         'add_window_whitelist',
+@@ -91,6 +94,14 @@
+             Gio.SettingsBindFlags.DEFAULT
+         );
+         this.preferences.applications.settings.bind(
++            'blur-menus', this._blur_menus, 'active',
++            Gio.SettingsBindFlags.DEFAULT
++        );
++        this.preferences.applications.settings.bind(
++            'menu-corner-radius', this._menu_corner_radius, 'value',
++            Gio.SettingsBindFlags.DEFAULT
++        );
++        this.preferences.applications.settings.bind(
+             'enable-all', this._enable_all, 'active',
+             Gio.SettingsBindFlags.DEFAULT
+         );
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml b/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml
+--- a/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml	2026-11-18 10:16:40.210008721 +0100
++++ b/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml	2026-11-18 10:16:40.256560693 +0100
+@@ -412,6 +412,16 @@
+             <default>false</default>
+             <summary>Boolean, whether to keep rounding the corners of fullscreen and maximized window or not</summary>
+         </key>
++        <!-- BLUR MENUS -->
++        <key type="b" name="blur-menus">
++            <default>false</default>
++            <summary>Whether or not to blur the menus of applications, Wayland and XWayland ones</summary>
++        </key>
++        <!-- MENU CORNER RADIUS -->
++        <key type="i" name="menu-corner-radius">
++            <default>12</default>
++            <summary>Corner radius of the blur of application menus</summary>
++        </key>
+         <!-- COLOR -->
+         <key type="(dddd)" name="color">
+             <default>(0.,0.,0.,0.)</default>
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/ui/applications.ui b/blur-my-shell@aunetx/ui/applications.ui
+--- a/blur-my-shell@aunetx/ui/applications.ui	2026-11-18 10:16:40.210197426 +0100
++++ b/blur-my-shell@aunetx/ui/applications.ui	2026-11-18 10:16:40.257264784 +0100
+@@ -205,6 +205,31 @@
+ 
+         <child>
+           <object class="AdwActionRow">
++            <property name="title" translatable="yes">Blur menus</property>
++            <property name="subtitle" translatable="yes">Blurs the menus of the selected applications, Wayland and XWayland ones, with the dynamic blur. The menus must be translucent for it to show.</property>
++            <property name="activatable-widget">blur_menus</property>
++            <property name="sensitive" bind-source="blur" bind-property="state" bind-flags="sync-create" />
++
++            <child>
++              <object class="GtkSwitch" id="blur_menus">
++                <property name="valign">center</property>
++              </object>
++            </child>
++          </object>
++        </child>
++
++        <child>
++          <object class="AdwSpinRow" id="menu_corner_radius_row">
++            <property name="title" translatable="yes">Menu corner radius</property>
++            <property name="subtitle" translatable="yes">Radius of the blur behind the menus, to match the corners they draw.</property>
++            <property name="adjustment">menu_corner_radius</property>
++            <property name="sensitive" bind-source="blur" bind-property="state" bind-flags="sync-create" />
++            <property name="visible" bind-source="blur_menus" bind-property="active" bind-flags="sync-create" />
++          </object>
++        </child>
++
++        <child>
++          <object class="AdwActionRow">
+             <property name="title" translatable="yes">Enable all by default</property>
+             <property name="subtitle" translatable="yes">Adds blur behind all windows by default.</property>
+             <property name="activatable-widget">enable_all</property>
+@@ -313,6 +338,12 @@
+     <property name="lower">0</property>
+     <property name="upper">150</property>
+     <property name="step-increment">1</property>
++  </object>
++
++  <object class="GtkAdjustment" id="menu_corner_radius">
++    <property name="lower">0</property>
++    <property name="upper">150</property>
++    <property name="step-increment">1</property>
+   </object>
+ 
+   <object class="GtkAdjustment" id="opacity">

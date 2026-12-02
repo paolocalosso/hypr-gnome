@@ -1,0 +1,71 @@
+diff --git a/blur-my-shell@aunetx/components/applications.js b/blur-my-shell@aunetx/components/applications.js
+index f01398c..0f3238f 100644
+--- a/blur-my-shell@aunetx/components/applications.js
++++ b/blur-my-shell@aunetx/components/applications.js
+@@ -247,7 +247,7 @@ export const ApplicationsBlur = class ApplicationsBlur {
+         // remove the blur when the window is unmanaged
+         this.connections.connect(
+             meta_window, 'unmanaging',
+-            _ => this.untrack_meta_window(pid)
++            _ => this.untrack_meta_window(pid, true)
+         );
+ 
+         this.check_blur(meta_window);
+@@ -752,8 +752,14 @@ export const ApplicationsBlur = class ApplicationsBlur {
+     /// would cause havoc by having untracked windows during normal operations,
+     /// which is not the point at all!
+     /// Accepts a pid corresponding (or not) to a blurred (or not) meta window.
+-    untrack_meta_window(pid) {
+-        this.remove_blur(pid);
++    ///
++    /// With `closing`, the window is being closed: it keeps its blur and its
++    /// opacity through the close animation (see `release_blur_on_close`).
++    untrack_meta_window(pid, closing = false) {
++        if (closing)
++            this.release_blur_on_close(pid);
++        else
++            this.remove_blur(pid);
+         let meta_window = this.meta_window_map.get(pid);
+         if (meta_window) {
+             this.connections.disconnect_all_for(meta_window);
+@@ -761,6 +767,40 @@ export const ApplicationsBlur = class ApplicationsBlur {
+         }
+     }
+ 
++    /// A window is unmanaged when its close animation starts, and its actor is
++    /// only destroyed when the animation ends. Removing the blur and resetting
++    /// the opacity right away makes the window jump to fully opaque, with no
++    /// blur and no rounded blur corners, for the whole animation. Instead, the
++    /// blur actor stays in the window actor, where it is destroyed with it, and
++    /// only the signals are disconnected now; the pipeline is released when the
++    /// window actor is gone.
++    release_blur_on_close(pid) {
++        const meta_window = this.meta_window_map.get(pid);
++        const window_actor = meta_window?.get_compositor_private();
++        const blur_actor = meta_window?.blur_actor;
++        const bg_manager = meta_window?.bg_manager;
++
++        if (!window_actor || !blur_actor) {
++            this.remove_blur(pid);
++            return;
++        }
++
++        this._log(`keeping blur of closing pid ${pid} until its actor is gone`);
++
++        delete meta_window.blur_actor;
++        delete meta_window.bg_manager;
++        this.connections.disconnect_all_for(window_actor);
++
++        window_actor.connect('destroy', () => {
++            try {
++                bg_manager?._bms_pipeline?.destroy();
++            } catch (e) { }
++            try {
++                bg_manager?.destroy();
++            } catch (e) { }
++        });
++    }
++
+     disable() {
+         this._log("removing blur from applications...");
+ 

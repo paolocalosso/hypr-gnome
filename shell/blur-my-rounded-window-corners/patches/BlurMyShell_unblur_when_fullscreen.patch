@@ -1,0 +1,211 @@
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/components/applications.js b/blur-my-shell@aunetx/components/applications.js
+--- a/blur-my-shell@aunetx/components/applications.js	2026-11-18 10:15:53.000000000 +0100
++++ b/blur-my-shell@aunetx/components/applications.js	2026-11-18 13:13:17.630811066 +0100
+@@ -433,6 +433,11 @@
+         // set the window actor's opacity
+         this.set_window_opacity(window_actor, this.settings.applications.OPACITY);
+ 
++        // a window can be created already fullscreen (Firefox restoring a
++        // fullscreen session, a video player...)
++        if (this.should_unblur_fullscreen(meta_window))
++            this.update_fullscreen_state(meta_window);
++
+         // XWayland clients (Electron/Chromium based apps in particular) only get
+         // their surface actor attached to the window actor after the blur has
+         // been set up. `set_window_opacity` walks the window actor's children,
+@@ -451,8 +456,9 @@
+             this.connections.connect(
+                 window_actor, 'child-added',
+                 _ => {
+-                    if (this.focused_window_pid !== pid
++                    if ((this.focused_window_pid !== pid
+                         || !this.settings.applications.DYNAMIC_OPACITY)
++                        && !this.should_unblur_fullscreen(meta_window))
+                         this.set_window_opacity(
+                             window_actor, this.settings.applications.OPACITY
+                         );
+@@ -478,14 +484,18 @@
+         );
+         this.connections.connect(
+             meta_window, 'notify::fullscreen',
+-            _ => this.update_corner_radius(meta_window)
++            _ => {
++                this.update_corner_radius(meta_window);
++                this.update_fullscreen_state(meta_window);
++            }
+         );
+ 
+         // update the window opacity when it changes, else we don't control it fully
+         this.connections.connect(
+             window_actor, 'notify::opacity',
+             _ => {
+-                if (this.focused_window_pid != pid)
++                if (this.focused_window_pid != pid
++                    && !this.should_unblur_fullscreen(meta_window))
+                     this.set_window_opacity(window_actor, this.settings.applications.OPACITY);
+             }
+         );
+@@ -498,7 +508,7 @@
+             window_actor,
+             'notify::visible',
+             window_actor => {
+-                if (window_actor.visible)
++                if (window_actor.visible && !this.should_unblur_fullscreen(meta_window))
+                     meta_window.blur_actor.show();
+                 else
+                     meta_window.blur_actor.hide();
+@@ -535,7 +545,7 @@
+             }
+         }
+         // if we remove the focus and have blur, show it and make the window transparent
+-        else if (blur_actor) {
++        else if (blur_actor && !this.should_unblur_fullscreen(meta_window)) {
+             blur_actor.show();
+             this.set_window_opacity(window_actor, this.settings.applications.OPACITY);
+         }
+@@ -584,6 +594,43 @@
+         }
+     }
+ 
++    /// Whether the window is fullscreen and the preferences ask to remove its
++    /// blur then: a fullscreen window (a video in Firefox, mostly) is shown
++    /// fully opaque, without anything painted behind it.
++    should_unblur_fullscreen(meta_window) {
++        return this.settings.applications.UNBLUR_WHEN_FULLSCREEN
++            && meta_window.fullscreen;
++    }
++
++    /// Gives a blurred window the blur and opacity it should have now, after
++    /// its fullscreen state or the preference changed.
++    update_fullscreen_state(meta_window) {
++        const window_actor = meta_window.get_compositor_private();
++        const blur_actor = meta_window.blur_actor;
++        if (!window_actor || !blur_actor)
++            return;
++
++        const is_focused = this.settings.applications.DYNAMIC_OPACITY
++            && meta_window.bms_pid === this.focused_window_pid;
++
++        if (this.should_unblur_fullscreen(meta_window) || is_focused) {
++            blur_actor.hide();
++            this.set_window_opacity(window_actor, 255);
++            return;
++        }
++
++        if (window_actor.visible)
++            blur_actor.show();
++        this.set_window_opacity(window_actor, this.settings.applications.OPACITY);
++    }
++
++    /// Applies a change of the unblur-when-fullscreen preference.
++    update_fullscreen_status() {
++        this.meta_window_map.forEach(
++            (meta_window, _pid) => this.update_fullscreen_state(meta_window)
++        );
++    }
++
+     /// Update all corners, to use when the setting has been changed.
+     update_all_corner_radii() {
+         this.meta_window_map.forEach(
+@@ -609,7 +656,11 @@
+         let opacity = this.settings.applications.OPACITY;
+ 
+         this.meta_window_map.forEach(((meta_window, pid) => {
+-            if (pid != this.focused_window_pid && meta_window.blur_actor) {
++            if (
++                pid != this.focused_window_pid
++                && meta_window.blur_actor
++                && !this.should_unblur_fullscreen(meta_window)
++            ) {
+                 let window_actor = meta_window.get_compositor_private();
+                 this.set_window_opacity(window_actor, opacity);
+             }
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/conveniences/keys.js b/blur-my-shell@aunetx/conveniences/keys.js
+--- a/blur-my-shell@aunetx/conveniences/keys.js	2026-11-18 10:16:12.000000000 +0100
++++ b/blur-my-shell@aunetx/conveniences/keys.js	2026-11-18 13:13:17.632960645 +0100
+@@ -68,6 +68,7 @@
+             { type: Type.I, name: "opacity" },
+             { type: Type.B, name: "dynamic-opacity" },
+             { type: Type.B, name: "blur-on-overview" },
++            { type: Type.B, name: "unblur-when-fullscreen" },
+             { type: Type.B, name: "blur-menus" },
+             { type: Type.I, name: "menu-corner-radius" },
+             { type: Type.B, name: "enable-all" },
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/extension.js b/blur-my-shell@aunetx/extension.js
+--- a/blur-my-shell@aunetx/extension.js	2026-11-18 10:16:12.000000000 +0100
++++ b/blur-my-shell@aunetx/extension.js	2026-11-18 13:13:17.635225514 +0100
+@@ -564,6 +564,12 @@
+         });
+ 
+         // application enable-all changed
++        // unblur-when-fullscreen toggled on/off
++        this._settings.applications.UNBLUR_WHEN_FULLSCREEN_changed(() => {
++            if (this._settings.applications.BLUR)
++                this._applications_blur.update_fullscreen_status();
++        });
++
+         // menus blur toggled on/off (the menu corner radius is followed by the pipelines)
+         this._settings.applications.BLUR_MENUS_changed(() => {
+             if (this._settings.applications.BLUR)
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/preferences/applications.js b/blur-my-shell@aunetx/preferences/applications.js
+--- a/blur-my-shell@aunetx/preferences/applications.js	2026-11-18 10:16:12.000000000 +0100
++++ b/blur-my-shell@aunetx/preferences/applications.js	2026-11-18 13:13:17.643226436 +0100
+@@ -45,6 +45,7 @@
+         'opacity',
+         'dynamic_opacity',
+         'blur_on_overview',
++        'unblur_when_fullscreen',
+         'blur_menus',
+         'menu_corner_radius_row',
+         'menu_corner_radius',
+@@ -94,6 +95,10 @@
+             Gio.SettingsBindFlags.DEFAULT
+         );
+         this.preferences.applications.settings.bind(
++            'unblur-when-fullscreen', this._unblur_when_fullscreen, 'active',
++            Gio.SettingsBindFlags.DEFAULT
++        );
++        this.preferences.applications.settings.bind(
+             'blur-menus', this._blur_menus, 'active',
+             Gio.SettingsBindFlags.DEFAULT
+         );
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml b/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml
+--- a/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml	2026-11-18 10:16:12.000000000 +0100
++++ b/blur-my-shell@aunetx/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml	2026-11-18 13:13:17.644051724 +0100
+@@ -412,6 +412,11 @@
+             <default>false</default>
+             <summary>Boolean, whether to keep rounding the corners of fullscreen and maximized window or not</summary>
+         </key>
++        <!-- UNBLUR WHEN FULLSCREEN -->
++        <key type="b" name="unblur-when-fullscreen">
++            <default>false</default>
++            <summary>Whether or not to remove the blur of applications while they are fullscreen</summary>
++        </key>
+         <!-- BLUR MENUS -->
+         <key type="b" name="blur-menus">
+             <default>false</default>
+diff -ruN '--exclude=gschemas.compiled' a/blur-my-shell@aunetx/ui/applications.ui b/blur-my-shell@aunetx/ui/applications.ui
+--- a/blur-my-shell@aunetx/ui/applications.ui	2026-11-18 10:16:12.000000000 +0100
++++ b/blur-my-shell@aunetx/ui/applications.ui	2026-11-18 13:13:17.645070382 +0100
+@@ -205,6 +205,21 @@
+ 
+         <child>
+           <object class="AdwActionRow">
++            <property name="title" translatable="yes">Unblur when fullscreen</property>
++            <property name="subtitle" translatable="yes">Removes the blur and makes the window opaque while it is fullscreen, for videos in particular.</property>
++            <property name="activatable-widget">unblur_when_fullscreen</property>
++            <property name="sensitive" bind-source="blur" bind-property="state" bind-flags="sync-create" />
++
++            <child>
++              <object class="GtkSwitch" id="unblur_when_fullscreen">
++                <property name="valign">center</property>
++              </object>
++            </child>
++          </object>
++        </child>
++
++        <child>
++          <object class="AdwActionRow">
+             <property name="title" translatable="yes">Blur menus</property>
+             <property name="subtitle" translatable="yes">Blurs the menus of the selected applications, Wayland and XWayland ones, with the dynamic blur. The menus must be translucent for it to show.</property>
+             <property name="activatable-widget">blur_menus</property>

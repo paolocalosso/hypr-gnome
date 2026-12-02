@@ -1,0 +1,682 @@
+diff --git a/blur-my-shell@aunetx/components/popup/blur_surface.js b/blur-my-shell@aunetx/components/popup/blur_surface.js
+index 995cedb..5192071 100644
+--- a/blur-my-shell@aunetx/components/popup/blur_surface.js
++++ b/blur-my-shell@aunetx/components/popup/blur_surface.js
+@@ -10,6 +10,7 @@ import { PopupBlurSurfaceSignals } from './surface_signals.js';
+ import { PopupBlurSurfaceStyle } from './surface_style.js';
+ import { PopupBlurSurfaceTransitions } from './surface_transitions.js';
+ import { PopupBlurStaticActor } from './static_actor.js';
++import { OPT_IN_STYLE_CLASS } from './targets.js';
+ 
+ const NOTIFICATION_STYLE_CLASSES = ['notification-banner'];
+ const FULL_GEOMETRY_STYLE_CLASSES = [
+@@ -17,11 +18,14 @@ const FULL_GEOMETRY_STYLE_CLASSES = [
+     'quick-settings', 'quick-toggle-menu',
+     'notification-banner', 'snap-assistant',
+     'osd-window', 'resize-popup', 'workspace-switcher',
+-    'modal-dialog', 'run-dialog',
++    'modal-dialog', 'run-dialog', 'clipboard-dialog',
++    OPT_IN_STYLE_CLASS,
+ ];
++// Tells extensions that draw their own glass that this actor already has blur behind it.
++const BLURRED_STYLE_CLASS = 'bms-popup-blurred';
+ 
+ export const PopupBlurSurface = class PopupBlurSurface {
+-    constructor(connections, settings, effects_manager, target, root_actor, parent, sibling, corner_radius, is_enabled) {
++    constructor(connections, settings, effects_manager, target, root_actor, parent, sibling, corner_radius, is_enabled, request_destroy) {
+         this.connections = connections;
+         this.settings = settings;
+         this.effects_manager = effects_manager;
+@@ -31,11 +35,14 @@ export const PopupBlurSurface = class PopupBlurSurface {
+         this.sibling = sibling;
+         this.corner_radius = corner_radius;
+         this.is_enabled = is_enabled;
++        this.request_destroy = request_destroy;
+         this.paint_signals = new PaintSignals(connections);
+         this.placement = new PopupBlurSurfacePlacement(this);
+         this.signals = new PopupBlurSurfaceSignals(this);
+         this.style = new PopupBlurSurfaceStyle(this);
+         this.transitions = new PopupBlurSurfaceTransitions(this);
++        this.opted_in = this.has_target_style_class(OPT_IN_STYLE_CLASS);
++        this.themed_radius = null;
+         this.repaint_id = 0;
+         this.update_id = 0;
+         this.transition_update_id = 0;
+@@ -61,6 +68,7 @@ export const PopupBlurSurface = class PopupBlurSurface {
+             this.parent
+         );
+         this.actor.hide();
++        this.target.add_style_class_name(BLURRED_STYLE_CLASS);
+         this.parent.add_child(this.actor);
+         this.set_actor_position();
+         this.style.capture_target_style();
+@@ -167,6 +175,12 @@ export const PopupBlurSurface = class PopupBlurSurface {
+     }
+ 
+     update() {
++        // its extension took the class back, for example when it was disabled
++        if (this.opted_in && !this.has_target_style_class(OPT_IN_STYLE_CLASS)) {
++            this.request_destroy();
++            return;
++        }
++
+         try {
+             if (this.is_notification_surface()) {
+                 this.update_live_surface();
+@@ -207,6 +221,7 @@ export const PopupBlurSurface = class PopupBlurSurface {
+                 return;
+             if (!this.placement.prepare_visible_geometry())
+                 return;
++            this.update_themed_radius();
+             const opacity = this.update_opacity(transition_state);
+             if (opacity > 0)
+                 this.show_actors();
+@@ -389,9 +404,58 @@ export const PopupBlurSurface = class PopupBlurSurface {
+     }
+ 
+     get_corner_radius() {
++        if (this.uses_themed_radius()) {
++            this.themed_radius = this.get_themed_radius() ?? this.themed_radius;
++            return this.themed_radius ?? 0;
++        }
+         return this.settings.popup[this.corner_radius.property] ?? this.settings.popup.CORNER_RADIUS;
+     }
+ 
++    uses_themed_radius() {
++        return this.opted_in;
++    }
++
++    /// Surfaces of other extensions keep the corners their theme gives them; capsules ask for
++    /// more than they can have, so the radius stops at half the shorter side. It is unknown, and
++    /// the last one is kept, while the surface has no size or no theme, like right after the theme
++    /// changed, until it is shown again.
++    get_themed_radius() {
++        try {
++            const node = this.target.peek_theme_node();
++            const [width, height] = this.target.get_size();
++            if (!node || width <= 0 || height <= 0)
++                return null;
++            const radius = Math.min(node.get_border_radius(St.Corner.TOPLEFT), Math.min(width, height) / 2);
++            const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
++            return radius / scale;
++        } catch (e) {
++            return null;
++        }
++    }
++
++    update_themed_radius() {
++        if (!this.uses_themed_radius())
++            return;
++        const radius = this.get_themed_radius();
++        if (radius === null || radius === this.themed_radius)
++            return;
++        this.themed_radius = radius;
++        this.update_corner_radius();
++    }
++
++    update_corner_radius() {
++        try {
++            if (this.static_blur)
++                this.static_actor?.update_settings();
++            else
++                this.pipeline?.update_effect?.();
++        } catch (e) { }
++    }
++
++    has_target_style_class(style_class) {
++        return this.style.has_style_class(this.target, style_class);
++    }
++
+     queue_repaint(force = false) {
+         if (this.static_blur || this.repaint_id || (!force && !this.should_repaint()))
+             return;
+@@ -444,8 +508,13 @@ export const PopupBlurSurface = class PopupBlurSurface {
+             if (!actor_already_destroyed)
+                 this.paint_signals.disconnect_all_for_actor(this.target);
+         } catch (e) { }
+-        if (!actor_already_destroyed)
++        if (!actor_already_destroyed) {
+             this.style.restore_target_style();
++            try {
++                this.target.remove_style_class_name(BLURRED_STYLE_CLASS);
++            } catch (e) { }
++        }
++        this.style.disconnect();
+         this.fade = null;
+         this.signals.disconnect_all();
+         if (this.static_blur)
+diff --git a/blur-my-shell@aunetx/components/popup/index.js b/blur-my-shell@aunetx/components/popup/index.js
+index ad7952c..ac38475 100644
+--- a/blur-my-shell@aunetx/components/popup/index.js
++++ b/blur-my-shell@aunetx/components/popup/index.js
+@@ -13,6 +13,7 @@ import { PopupBlurMessageStacks } from './message_stacks.js';
+ 
+ const POPUP_INTERNAL_STYLE_CLASSES = ['bms-popup-blurred-widget', 'bms-popup-backgroundgroup'];
+ const POPUP_INTERNAL_NAMES = ['bms-popup-blurred-widget', 'bms-popup-backgroundgroup'];
++const BLUR_PARENT_STYLE_CLASS = 'bms-popup-blur-parent';
+ 
+ export const PopupBlur = class PopupBlur {
+     constructor(connections, settings, effects_manager) {
+@@ -22,6 +23,9 @@ export const PopupBlur = class PopupBlur {
+         this.surfaces = new Map();
+         this.containers = new Set();
+         this.queued_actors = new Set();
++        this.queued_rescans = new Set();
++        this.rescans = new Map();
++        this.blur_parents = new Map();
+         this.watched_actors = new WeakSet();
+         this.destroyed_actors = new WeakSet();
+         this.interface_settings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
+@@ -118,13 +122,60 @@ export const PopupBlur = class PopupBlur {
+         if (this.is_window_actor(actor))
+             this.track_container(actor);
+ 
++        if (targets.length > 0)
++            this.update_rescans(actor, targets.some(target => this.targets.is_opt_in(target)));
++
+         targets.forEach(target => this.blur_actor(target, actor));
+     }
+ 
+-    queue_try_blur(actor) {
++    /// Extensions may fill a popup with opted in surfaces when it is first shown, so every popup
++    /// is searched again then, once. One that has such surfaces may add or replace them while it
++    /// lives, so it is searched again whenever it is shown or its size changes.
++    update_rescans(actor, has_opt_in_targets) {
++        const rescan = this.rescans.get(actor);
++        if (rescan && rescan.opt_in === has_opt_in_targets)
++            return;
++
++        if (rescan)
++            rescan.ids.forEach(id => this.connections.disconnect(actor, id));
++
++        if (has_opt_in_targets) {
++            const ids = this.connections.connect(
++                actor,
++                ['notify::mapped', 'notify::allocation'],
++                () => this.queue_rescan(actor)
++            );
++            this.rescans.set(actor, { opt_in: true, ids });
++        } else if (!rescan) {
++            const id = this.connections.connect(actor, 'notify::mapped', () => {
++                if (!actor.mapped)
++                    return;
++                this.connections.disconnect(actor, id);
++                this.rescans.set(actor, { opt_in: false, ids: [] });
++                this.queue_rescan(actor);
++            });
++            this.rescans.set(actor, { opt_in: false, ids: [id] });
++        } else {
++            // its opted in surfaces are gone, so it is a plain popup again
++            this.rescans.set(actor, { opt_in: false, ids: [] });
++        }
++    }
++
++    /// A rescan only looks for surfaces that are already there, so it needs no follow-up.
++    queue_rescan(actor) {
++        if (this.destroyed_actors.has(actor) || !actor.mapped)
++            return;
++        if (!this.queued_actors.has(actor))
++            this.queued_rescans.add(actor);
++        this.queue_try_blur(actor, false);
++    }
++
++    queue_try_blur(actor, follow_up = true) {
+         if (this.is_internal_actor(actor) || !this.watch_actor(actor))
+             return;
+ 
++        if (follow_up)
++            this.queued_rescans.delete(actor);
+         this.queued_actors.add(actor);
+         if (this.queue_id)
+             return;
+@@ -132,10 +183,12 @@ export const PopupBlur = class PopupBlur {
+         this.queue_id = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+             this.queue_id = 0;
+             const actors = [...this.queued_actors];
++            const rescans = new Set(this.queued_rescans);
+             this.queued_actors.clear();
++            this.queued_rescans.clear();
+ 
+             this.try_blur_actors(actors);
+-            this.queue_follow_up_blurs(actors);
++            this.queue_follow_up_blurs(actors.filter(queued_actor => !rescans.has(queued_actor)));
+ 
+             return GLib.SOURCE_REMOVE;
+         });
+@@ -180,6 +233,7 @@ export const PopupBlur = class PopupBlur {
+             this.follow_up_queue_id = 0;
+         }
+         this.queued_actors.clear();
++        this.queued_rescans.clear();
+         this.follow_up_actors.clear();
+     }
+ 
+@@ -195,7 +249,7 @@ export const PopupBlur = class PopupBlur {
+         if (this.surfaces.has(target))
+             return;
+ 
+-        this.destroy_blurred_ancestors(target);
++        this.destroy_blurred_ancestors(target, root_actor);
+ 
+         const { parent, sibling } = this.get_overlay_parent(root_actor);
+         const surface = new PopupBlurSurface(
+@@ -207,7 +261,8 @@ export const PopupBlur = class PopupBlur {
+             parent,
+             sibling,
+             this.get_corner_radius(target, root_actor),
+-            () => this.enabled && this.surfaces.has(target)
++            () => this.enabled && this.surfaces.has(target),
++            () => this.destroy_blur(target)
+         );
+ 
+         this.surfaces.set(target, surface);
+@@ -239,17 +294,20 @@ export const PopupBlur = class PopupBlur {
+         }
+     }
+ 
+-    destroy_blurred_ancestors(actor) {
++    destroy_blurred_ancestors(target, root_actor) {
++        const is_opt_in = this.targets.is_opt_in(target);
++        let actor;
+         try {
+-            actor = actor.get_parent?.();
++            actor = target.get_parent?.();
+         } catch (e) {
+             return;
+         }
+ 
+         while (actor && !this.destroyed_actors.has(actor)) {
+-            if (this.surfaces.has(actor) && this.targets.prefers_descendant_targets(actor)) {
++            if (this.surfaces.has(actor) && (is_opt_in || this.targets.prefers_descendant_targets(actor)))
+                 this.destroy_blur(actor);
+-            }
++            if (is_opt_in && this.targets.is_blur_target_actor(actor))
++                this.mark_blur_parent(actor, root_actor);
+ 
+             try {
+                 actor = actor.get_parent?.();
+@@ -259,6 +317,38 @@ export const PopupBlur = class PopupBlur {
+         }
+     }
+ 
++    /// A popup surface whose opted in descendants are blurred instead has no background.
++    mark_blur_parent(actor, root_actor) {
++        if (this.blur_parents.has(actor) || !this.watch_actor(actor))
++            return;
++
++        this.blur_parents.set(actor, root_actor);
++        actor.add_style_class_name(BLUR_PARENT_STYLE_CLASS);
++    }
++
++    /// Once none of its opted in descendants is blurred anymore, for example because their
++    /// extension was disabled, a popup surface is blurred and has its background again.
++    restore_blur_parents() {
++        const opt_in_targets = [...this.surfaces.values()]
++            .filter(surface => surface.opted_in)
++            .map(surface => surface.target);
++
++        this.blur_parents.forEach((root_actor, actor) => {
++            if (opt_in_targets.some(target => this.targets.contains(actor, target)))
++                return;
++
++            this.blur_parents.delete(actor);
++            if (this.destroyed_actors.has(actor))
++                return;
++            try {
++                actor.remove_style_class_name(BLUR_PARENT_STYLE_CLASS);
++            } catch (e) { }
++            // a destroyed popup is forgotten, and takes its surfaces with it
++            if (this.enabled && !this.destroyed_actors.has(root_actor))
++                this.queue_try_blur(root_actor);
++        });
++    }
++
+     get_overlay_parent(root_actor) {
+         let actor = root_actor;
+         let child = null;
+@@ -358,6 +448,9 @@ export const PopupBlur = class PopupBlur {
+             this.connections.connect(actor, 'destroy', () => {
+                 this.destroyed_actors.add(actor);
+                 this.containers.delete(actor);
++                this.rescans.delete(actor);
++                this.queued_rescans.delete(actor);
++                this.blur_parents.delete(actor);
+             });
+         } catch (e) {
+             return false;
+@@ -413,6 +506,8 @@ export const PopupBlur = class PopupBlur {
+         try {
+             surface.destroy(actor_already_destroyed);
+         } catch (e) { }
++        if (surface.opted_in)
++            this.restore_blur_parents();
+     }
+ 
+     reset() {
+@@ -492,6 +587,14 @@ export const PopupBlur = class PopupBlur {
+         actors.forEach(actor => this.destroy_blur(actor));
+         this.surfaces.clear();
+         this.containers.clear();
++        this.rescans.clear();
++        this.blur_parents.forEach((_, actor) => {
++            try {
++                if (!this.destroyed_actors.has(actor))
++                    actor.remove_style_class_name(BLUR_PARENT_STYLE_CLASS);
++            } catch (e) { }
++        });
++        this.blur_parents.clear();
+         this.watched_actors = new WeakSet();
+         this.destroyed_actors = new WeakSet();
+         this.message_stacks.disable();
+diff --git a/blur-my-shell@aunetx/components/popup/surface_geometry.js b/blur-my-shell@aunetx/components/popup/surface_geometry.js
+index 0faea27..d603e08 100644
+--- a/blur-my-shell@aunetx/components/popup/surface_geometry.js
++++ b/blur-my-shell@aunetx/components/popup/surface_geometry.js
+@@ -65,6 +65,10 @@ export const PopupBlurSurfaceGeometry = class PopupBlurSurfaceGeometry {
+     }
+ 
+     get_transformed_clip(actor) {
++        // a scroll view shows its content only within its bounds, without a clip of its own
++        if (actor instanceof St.ScrollView)
++            return this.get_transformed_actor(actor);
++
+         try {
+             if (!actor?.has_clip)
+                 return null;
+diff --git a/blur-my-shell@aunetx/components/popup/surface_signals.js b/blur-my-shell@aunetx/components/popup/surface_signals.js
+index c67f658..e1875b3 100644
+--- a/blur-my-shell@aunetx/components/popup/surface_signals.js
++++ b/blur-my-shell@aunetx/components/popup/surface_signals.js
+@@ -1,4 +1,5 @@
+ import Meta from 'gi://Meta';
++import St from 'gi://St';
+ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+ 
+ const SURFACE_SIGNALS = [
+@@ -76,6 +77,8 @@ export const PopupBlurSurfaceSignals = class PopupBlurSurfaceSignals {
+ 
+         while (actor && actor !== this.surface.parent) {
+             this.connect_actor(actor);
++            if (actor instanceof St.ScrollView)
++                this.connect_scrolling(actor);
+             try {
+                 actor = actor.get_parent?.();
+             } catch (e) {
+@@ -84,6 +87,19 @@ export const PopupBlurSurfaceSignals = class PopupBlurSurfaceSignals {
+         }
+     }
+ 
++    /// Scrolling moves the content of a scroll view without changing any of its actors.
++    connect_scrolling(scroll_view) {
++        [scroll_view.hadjustment, scroll_view.vadjustment].forEach(adjustment => {
++            if (!adjustment || this.signal_actors.has(adjustment))
++                return;
++            this.signal_actors.add(adjustment);
++            try {
++                const id = adjustment.connect('notify::value', () => this.surface.queue_update());
++                this.signal_ids.push([adjustment, id]);
++            } catch (e) { }
++        });
++    }
++
+     connect_layout() {
+         if (!this.surface.static_blur)
+             return;
+diff --git a/blur-my-shell@aunetx/components/popup/surface_style.js b/blur-my-shell@aunetx/components/popup/surface_style.js
+index 1c3586e..1b0b775 100644
+--- a/blur-my-shell@aunetx/components/popup/surface_style.js
++++ b/blur-my-shell@aunetx/components/popup/surface_style.js
+@@ -5,6 +5,9 @@ export const PopupBlurSurfaceStyle = class PopupBlurSurfaceStyle {
+         this.surface = surface;
+         this.original_target_style = null;
+         this.target_style_set = false;
++        this.applied_style = null;
++        this.style_id = 0;
++        this.restoring = false;
+     }
+ 
+     capture_target_style() {
+@@ -13,6 +16,36 @@ export const PopupBlurSurfaceStyle = class PopupBlurSurfaceStyle {
+         } catch (e) {
+             this.original_target_style = null;
+         }
++
++        if (this.surface.opted_in && !this.style_id) {
++            try {
++                this.style_id = this.surface.target.connect(
++                    'notify::style',
++                    () => this.on_target_style_changed()
++                );
++            } catch (e) { }
++        }
++    }
++
++    /// An opted in surface belongs to another extension, which may set its own inline style at any
++    /// time (on every opening, for example). That style becomes the new base, and the custom
++    /// background is put back on top of it.
++    on_target_style_changed() {
++        if (this.restoring)
++            return;
++
++        let style;
++        try {
++            style = this.surface.target.get_style();
++        } catch (e) {
++            return;
++        }
++        if (this.target_style_set && style === this.applied_style)
++            return;
++
++        this.original_target_style = style;
++        this.target_style_set = false;
++        this.update_target_style();
+     }
+ 
+     update_target_style() {
+@@ -31,17 +64,30 @@ export const PopupBlurSurfaceStyle = class PopupBlurSurfaceStyle {
+             return;
+         }
+ 
++        // an opted in surface keeps its own corners, the blur follows them; with
++        // 'override-background' alone it is painted by styles/popup/base.css
++        const radius_declaration = this.surface.uses_themed_radius()
++            ? ''
++            : `border-radius: ${this.surface.get_corner_radius()}px;`;
++        const declarations = radius_declaration + this.get_background_declaration();
++        if (!declarations) {
++            this.restore_target_style();
++            return;
++        }
++
+         const base_style = this.original_target_style ?? '';
+         const separator = base_style.trim() && !base_style.trim().endsWith(';') ? '; ' : '';
++        const style = `${base_style}${separator}${declarations}`;
++        if (this.target_style_set && style === this.applied_style)
++            return;
+ 
+         try {
+-            this.surface.target.set_style(
+-                `${base_style}${separator}border-radius: ${this.surface.get_corner_radius()}px;`
+-                + this.get_background_declaration()
+-            );
++            this.applied_style = style;
+             this.target_style_set = true;
++            this.surface.target.set_style(style);
+         } catch (e) {
+-            return;
++            this.target_style_set = false;
++            this.applied_style = null;
+         }
+     }
+ 
+@@ -71,10 +117,22 @@ export const PopupBlurSurfaceStyle = class PopupBlurSurfaceStyle {
+         if (!this.target_style_set || !this.surface.target.set_style)
+             return;
+ 
++        this.target_style_set = false;
++        this.applied_style = null;
++        this.restoring = true;
+         try {
+             this.surface.target.set_style(this.original_target_style);
+-            this.target_style_set = false;
+         } catch (e) { }
++        this.restoring = false;
++    }
++
++    disconnect() {
++        if (!this.style_id)
++            return;
++        try {
++            this.surface.target.disconnect(this.style_id);
++        } catch (e) { }
++        this.style_id = 0;
+     }
+ 
+     has_any_style_class(actor, style_classes) {
+diff --git a/blur-my-shell@aunetx/components/popup/targets.js b/blur-my-shell@aunetx/components/popup/targets.js
+index 7b533ba..ecd1153 100644
+--- a/blur-my-shell@aunetx/components/popup/targets.js
++++ b/blur-my-shell@aunetx/components/popup/targets.js
+@@ -1,6 +1,9 @@
++// Other extensions opt their surfaces in with this class. Such a surface is blurred in place of
++// the popup surface it sits in, which then has no background of its own.
++export const OPT_IN_STYLE_CLASS = 'bms-popup-blur-target';
+ const POPUP_STYLE_CLASSES = ['popup-menu', 'quick-toggle-menu-container', 'candidate-popup-boxpointer'];
+ const POPUP_TARGET_STYLE_CLASSES = ['popup-menu-content', 'quick-settings', 'quick-toggle-menu', 'notification-banner', 'candidate-popup-content'];
+-const POPUP_CHILD_STYLE_CLASSES = ['osd-window', 'resize-popup', 'switcher-list', 'workspace-switcher', 'modal-dialog', 'run-dialog'];
++const POPUP_CHILD_STYLE_CLASSES = ['osd-window', 'resize-popup', 'switcher-list', 'workspace-switcher', 'modal-dialog', 'run-dialog', 'clipboard-dialog'];
+ const POPUP_DESCENDANT_TARGET_STYLE_CLASSES = ['switcher-list'];
+ 
+ export const POPUP_BACKGROUND_STYLES = ['bms-popup-background-transparent', 'bms-popup-background-light', 'bms-popup-background-dark'];
+@@ -29,7 +32,7 @@ export const POPUP_CORNER_RADII = [
+     {
+         key: 'dialog-corner-radius',
+         property: 'DIALOG_CORNER_RADIUS',
+-        style_classes: ['modal-dialog', 'run-dialog'],
++        style_classes: ['modal-dialog', 'run-dialog', 'clipboard-dialog'],
+     },
+ ];
+ 
+@@ -40,7 +43,45 @@ export const PopupBlurTargets = class PopupBlurTargets {
+     }
+ 
+     find(actor) {
+-        return this.with_style_cache(() => this.find_actor(actor));
++        return this.with_style_cache(() => {
++            const opt_in_targets = this.find_opt_in_targets(actor);
++            const targets = this.find_actor(actor).filter(target =>
++                !opt_in_targets.some(opt_in => opt_in !== target && this.contains(target, opt_in))
++            );
++            return [...new Set([...targets, ...opt_in_targets])];
++        });
++    }
++
++    find_opt_in_targets(actor) {
++        const targets = [];
++        const stack = [actor];
++
++        while (stack.length > 0) {
++            const child = stack.pop();
++            if (!child || this.actor.is_internal_actor(child) || !this.actor.watch_actor(child))
++                continue;
++
++            if (this.is_opt_in(child)) {
++                targets.push(child);
++                continue;
++            }
++
++            stack.push(...this.get_children(child).slice().reverse());
++        }
++
++        return targets;
++    }
++
++    is_opt_in(actor) {
++        return this.has_any_style_class(actor, [OPT_IN_STYLE_CLASS]);
++    }
++
++    contains(ancestor, actor) {
++        try {
++            return ancestor.contains(actor);
++        } catch (e) {
++            return false;
++        }
+     }
+ 
+     find_actor(actor) {
+@@ -136,7 +177,8 @@ export const PopupBlurTargets = class PopupBlurTargets {
+ 
+     is_blur_target_actor(actor) {
+         return (
+-            this.has_any_style_class(actor, POPUP_TARGET_STYLE_CLASSES)
++            this.is_opt_in(actor)
++            || this.has_any_style_class(actor, POPUP_TARGET_STYLE_CLASSES)
+             || this.has_any_style_class(actor, POPUP_CHILD_STYLE_CLASSES)
+         );
+     }
+diff --git a/blur-my-shell@aunetx/styles/popup/base.css b/blur-my-shell@aunetx/styles/popup/base.css
+index a419fee..f57bfaa 100644
+--- a/blur-my-shell@aunetx/styles/popup/base.css
++++ b/blur-my-shell@aunetx/styles/popup/base.css
+@@ -14,7 +14,8 @@
+ .bms-popup-background-transparent .switcher-list,
+ .bms-popup-background-transparent .workspace-switcher,
+ .bms-popup-background-transparent .modal-dialog,
+-.bms-popup-background-transparent .run-dialog {
++.bms-popup-background-transparent .run-dialog,
++.bms-popup-background-transparent .clipboard-dialog {
+     background: transparent !important;
+     border-color: transparent;
+     box-shadow: none;
+@@ -31,7 +32,8 @@
+ .bms-popup-background-light .switcher-list,
+ .bms-popup-background-light .workspace-switcher,
+ .bms-popup-background-light .modal-dialog,
+-.bms-popup-background-light .run-dialog {
++.bms-popup-background-light .run-dialog,
++.bms-popup-background-light .clipboard-dialog {
+     color: #222226;
+     background: rgba(255, 255, 255, 0.58) !important;
+     border-color: rgba(0, 0, 0, 0.05);
+@@ -50,6 +52,7 @@
+ .bms-popup-background-dark .workspace-switcher,
+ .bms-popup-background-dark .modal-dialog,
+ .bms-popup-background-dark .run-dialog,
++.bms-popup-background-dark .clipboard-dialog,
+ .bms-popup-background-transparent .message {
+     color: #ffffff;
+     background: rgba(45, 45, 50, 0.22) !important;
+@@ -182,3 +185,33 @@
+ .bms-popup-background-dark .popup-sub-menu .popup-menu-section:last-child .popup-menu-item:last-child {
+     border-radius: 0 0 12px 12px;
+ }
++
++/* Surfaces of other extensions, opted in with the bms-popup-blur-target class: only their
++   background is replaced, they keep their own text color, corners and shadow. */
++
++.bms-popup-background-transparent .bms-popup-blur-target {
++    background: transparent !important;
++    border-color: transparent;
++}
++
++.bms-popup-background-light .bms-popup-blur-target {
++    background: rgba(255, 255, 255, 0.58) !important;
++    border-color: rgba(0, 0, 0, 0.05);
++}
++
++.bms-popup-background-dark .bms-popup-blur-target {
++    background: rgba(45, 45, 50, 0.22) !important;
++    border-color: transparent;
++}
++
++/* A surface whose descendants are blurred one by one has no background of its own. */
++
++.popup-menu-content.bms-popup-blur-parent,
++.popup-sub-menu.bms-popup-blur-parent,
++.candidate-popup-content.bms-popup-blur-parent,
++.quick-settings.bms-popup-blur-parent,
++.quick-toggle-menu.bms-popup-blur-parent {
++    background: transparent !important;
++    border-color: transparent !important;
++    box-shadow: none !important;
++}
