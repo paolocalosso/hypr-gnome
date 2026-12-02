@@ -68,6 +68,11 @@ authentication…), which Open Bar paints with the menu border: their
 changes; the width is whatever Open Bar's Gnome Shell styles or the theme give
 them.
 
+**Dialog Buttons from Wallpaper** (Popup Menus) tints the dialog buttons with
+the same colour: a thin accent border, the default button lightly filled,
+more on hover and focus. The text colour is left alone, and the border shows
+only where the buttons have one (Open Bar's Gnome Shell styles give them 2px).
+
 In **Bar Border**, **Color from Wallpaper** does the same for the border of
 the Islands / Trilands buttons, on every panel (OmniPanel's too). Here the
 class goes on the three zone boxes of each panel (`#panelLeft`,
