@@ -24,6 +24,7 @@ details.
    extensions.gnome.org never offers an "update" over these patches.
 6. **Menu border from the wallpaper** — see below.
 7. **Islands / Trilands border from the wallpaper** — see below.
+8. **Dash / Dock border from the wallpaper** — see below.
 
 ## Trilands zones radius
 
@@ -68,6 +69,13 @@ class goes on the three zone boxes of each panel (`#panelLeft`,
 the main panel's classes onto its secondary panels. The hover border (Islands)
 and the Window-Max Bar border keep their own colours; the neon glow keeps the
 bar's Border Color.
+
+In **Dash / Dock**, **Border from Wallpaper** does it for the border (and the
+separator) of the dash and of each Dash to Dock dock, with the opacity of the
+chosen style (Menu: Border Alpha of the menus; Bar / Custom: the bar's). It
+needs a style other than Default and Enable Border on. The class goes on the
+`#dash` of each dock (`#dashtodockContainer`, one per monitor) and of the
+overview.
 
 ## Install
 

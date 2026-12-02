@@ -17,6 +17,9 @@
  * zone boxes of each panel (the main one and OmniPanel's secondary panels) get
  * "obar-mon-<index>" (see barBorderCss). The class goes on the boxes and not on
  * the panel because OmniPanel copies the main panel's classes onto its own.
+ *
+ * And for the border of the dash / Dash to Dock (one dock per monitor): the
+ * #dash actor of each dock gets "obar-mon-<index>" (see dashBorderCss).
  */
 
 import Gio from 'gi://Gio';
@@ -28,6 +31,7 @@ const UUID = 'hypr-paper@oprtorino.net';
 const SCHEMA = 'org.gnome.shell.extensions.hypr-paper';
 const KEY = 'mb-wallpaper';
 const BAR_KEY = 'bar-border-wallpaper';
+const DASH_KEY = 'dash-border-wallpaper';
 const CLASS_PREFIX = 'obar-mon-';
 
 let obar = null;
@@ -35,6 +39,7 @@ let hpSettings = null;
 let hpChangedId = 0;
 let keyChangedId = 0;
 let barKeyChangedId = 0;
+let dashKeyChangedId = 0;
 let uiAddedId = 0;
 let tagId = 0;
 let monitorsChangedId = 0;
@@ -102,7 +107,7 @@ function enabled(key = KEY) {
     }
 }
 
-const anyEnabled = () => enabled(KEY) || enabled(BAR_KEY);
+const anyEnabled = () => enabled(KEY) || enabled(BAR_KEY) || enabled(DASH_KEY);
 
 function setMonitorClass(actor, index) {
     if (!actor?.get_style_class_name)
@@ -149,7 +154,35 @@ function tagPanels() {
     }
 }
 
-// OmniPanel builds its panels after us and again when the monitors change
+// The #dash of the overview and of every Dash to Dock dock, with its monitor
+function allDashes() {
+    const layout = Main.layoutManager;
+    const dashes = [];
+    if (Main.overview?.dash)
+        dashes.push([Main.overview.dash, layout.primaryIndex]);
+    for (const child of layout.uiGroup.get_children()) {
+        if (child.name !== 'dashtodockContainer' || !child.dash)
+            continue;
+        let index = child.monitorIndex ?? child._monitorIndex;
+        if (!Number.isInteger(index) || index < 0) {
+            try {
+                index = layout.findIndexForActor(child);
+            } catch (_) {
+                index = -1;
+            }
+        }
+        dashes.push([child.dash, index >= 0 ? index : layout.primaryIndex]);
+    }
+    return dashes;
+}
+
+function tagDashes() {
+    for (const [dash, index] of allDashes())
+        setMonitorClass(dash, index);
+}
+
+// OmniPanel builds its panels after us and again when the monitors change,
+// Dash to Dock rebuilds its docks on its own settings changes too
 function scheduleTag(delay = 500) {
     if (tagId)
         GLib.source_remove(tagId);
@@ -160,6 +193,13 @@ function scheduleTag(delay = 500) {
                 tagPanels();
             } catch (e) {
                 console.log(`[openbar] panel monitor class: ${e}`);
+            }
+        }
+        if (enabled(DASH_KEY)) {
+            try {
+                tagDashes();
+            } catch (e) {
+                console.log(`[openbar] dash monitor class: ${e}`);
             }
         }
         return GLib.SOURCE_REMOVE;
@@ -217,13 +257,19 @@ export function init(ext) {
         scheduleTag(0);
         scheduleReload();
     });
+    dashKeyChangedId = obar._settings.connect(`changed::${DASH_KEY}`, () => {
+        if (enabled(DASH_KEY))
+            openHyprPaper();
+        scheduleTag(0);
+        scheduleReload();
+    });
     monitorsChangedId = Main.layoutManager.connect('monitors-changed', () => {
         scheduleTag(1000);
         if (anyEnabled())
             scheduleReload();
     });
     uiAddedId = Main.layoutManager.uiGroup.connect(obar.addedSignal ?? 'child-added', (_group, child) => {
-        if (child?.name === 'panelBox')
+        if (child?.name === 'panelBox' || child?.name === 'dashtodockContainer')
             scheduleTag();
     });
     scheduleTag(0);
@@ -253,6 +299,9 @@ export function dispose() {
     if (barKeyChangedId && obar?._settings)
         obar._settings.disconnect(barKeyChangedId);
     barKeyChangedId = 0;
+    if (dashKeyChangedId && obar?._settings)
+        obar._settings.disconnect(dashKeyChangedId);
+    dashKeyChangedId = 0;
     if (uiAddedId)
         Main.layoutManager.uiGroup.disconnect(uiAddedId);
     uiAddedId = 0;
@@ -336,6 +385,33 @@ export function barBorderCss(openbarClass, alpha, wmaxBorder) {
             css += `
         #panel${openbarClass}:windowmax .${CLASS_PREFIX}${i} .panel-button {
             border-color: ${wmaxBorder} !important;
+        }`;
+    });
+    return css;
+}
+
+/**
+ * One border-color rule per monitor for the dash / Dash to Dock (background
+ * border and separator), or '' when the option is off or Hypr Paper has no
+ * colors.
+ *
+ * @param {number} alpha - border opacity of the chosen Dash / Dock style
+ */
+export function dashBorderCss(alpha) {
+    if (!enabled(DASH_KEY) || !openHyprPaper())
+        return '';
+    let css = '';
+    Main.layoutManager.monitors.forEach((_m, i) => {
+        const rgb = colorForMonitor(i);
+        if (!rgb)
+            return;
+        const color = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`;
+        css += `
+        #dash.${CLASS_PREFIX}${i} .dash-background {
+            border-color: ${color} !important; /* dash border from the wallpaper (local patch OPR) */
+        }
+        #dash.${CLASS_PREFIX}${i} .dash-separator {
+            background-color: ${color} !important;
         }`;
     });
     return css;

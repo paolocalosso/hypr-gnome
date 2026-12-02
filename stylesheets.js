@@ -3466,6 +3466,8 @@ function getStylesheet(obar, Me) {
         dashHighlightColor = `rgba(${chred},${chgreen},${chblue},${dbgAlpha})`;
     }
 
+    // Local patch (OPR): opacity of the dash border, for the per-monitor wallpaper colors
+    const dashBorderAlpha = dashDockStyle == 'Menu' ? mbAlpha : balpha;
     if(dashDockStyle != 'Default') {
         dashBorderColor = dBorder? dashBorderColor : 'transparent';
         dashShadowColor = dShadow? dashShadowColor : 'transparent';
@@ -3487,6 +3489,7 @@ function getStylesheet(obar, Me) {
             background-color: ${dashBorderColor} !important;
             box-shadow: 1px 1px 0px rgba(25,25,25,0.1) !important;
         }
+        ${dBorder ? HyprPaper.dashBorderCss(dashBorderAlpha) : ''}
         .dash-item-container .app-well-app .overview-icon, .dash-item-container .overview-tile .overview-icon, .dash-item-container .show-apps .overview-icon {
             color: ${dashFgColor} !important;
             background-color: transparent !important;

@@ -2331,6 +2331,19 @@ class OpenbarPrefs {
 
         rowbar += 1;
 
+        // Local patch (OPR): dash border color from the Hypr Paper wallpaper
+        let dashWallLbl = new Gtk.Label({
+            label: `Border from Wallpaper`,
+            halign: Gtk.Align.START,
+        });
+        dashgrid.attach(dashWallLbl, 1, rowbar, 1, 1);
+
+        let dashWallSwitch = this.createSwitchWidget('dash-border-wallpaper', 'Accent color of the Hypr Paper wallpaper on the monitor of each dock (needs a Dash / Dock style other than Default)');
+        dashgrid.attach(dashWallSwitch, 2, rowbar, 1, 1);
+        this._settings.bind('dborder', dashWallSwitch, 'sensitive', Gio.SettingsBindFlags.GET);
+
+        rowbar += 1;
+
         // Add a shadow switch
         let dashShadowLbl = new Gtk.Label({
             label: `Enable Shadow`,
