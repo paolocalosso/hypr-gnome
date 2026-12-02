@@ -1,0 +1,23 @@
+.global-menu-no-arrow {
+	-arrow-rise: 0px;
+}
+
+/* without this a submenu paints an opaque block in a translucent popup */
+.global-menu-popup .popup-sub-menu {
+	background-color: rgba(0, 0, 0, 0.2);
+}
+
+.global-menu-accel {
+	margin-left: 24px;
+	font-feature-settings: "tnum";
+}
+
+.global-menu-accel:rtl {
+	margin-left: 0;
+	margin-right: 24px;
+}
+
+/* transparent keeps the popup width when labels appear */
+.global-menu-accels-held .global-menu-accel {
+	color: transparent;
+}
