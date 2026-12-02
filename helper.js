@@ -101,7 +101,9 @@ function hsvToRgb(h, s, v) {
     return [r, g, b].map(x => Math.round(x * 255));
 }
 
-function accentColor(src) {
+// Gruppi di colore di un'immagine ridotta a ~120 px: per tinta (18 spicchi),
+// saturazione e luminosità; i grigi in un gruppo per luminosità.
+function analyze(src) {
     let pb = load(src);
     const k = 120 / Math.max(pb.get_width(), pb.get_height());
     if (k < 1)
@@ -138,15 +140,21 @@ function accentColor(src) {
     }
     if (!total)
         return null;
-
-    let best = null, bestScore = -1, dominant = null;
     for (const grp of groups.values()) {
-        const mean = [grp.r / grp.n, grp.g / grp.n, grp.b / grp.n];
-        const [hh, ss, vv] = rgbToHsv(...mean);
-        grp.hsv = [hh, ss, vv];
+        grp.mean = [grp.r / grp.n, grp.g / grp.n, grp.b / grp.n];
+        grp.hsv = rgbToHsv(...grp.mean);
+        grp.share = grp.n / total;
+    }
+    return [...groups.values()];
+}
+
+function accentColor(groups) {
+    let best = null, bestScore = -1, dominant = null;
+    for (const grp of groups) {
+        const [, ss, vv] = grp.hsv;
         if (!dominant || grp.n > dominant.n)
             dominant = grp;
-        const share = grp.n / total;
+        const share = grp.share;
         // ombre e zone quasi nere non sono un accento, anche se sature
         if (share < 0.015 || ss < 0.2 || vv < 0.3)
             continue;
@@ -164,11 +172,49 @@ function accentColor(src) {
         Math.max(0.55, Math.min(0.9, vv)));
 }
 
+// ── palette di uno sfondo (per tabby-hypr-palette)
+//
+// Fino a 8 colori medi dei gruppi più presenti, con un peso in più per i
+// saturi, scelti in modo che siano diversi tra loro: tinte distanti almeno
+// ~15° tra i colori saturi, luminosità distanti tra i grigi, un solo scuro. In ordine di
+// importanza; i valori sono quelli dell'immagine, chi li usa li adatta.
+function hueDistance(a, b) {
+    const d = Math.abs(a - b) % 1;
+    return Math.min(d, 1 - d);
+}
+
+function paletteColors(groups, max = 8) {
+    // i colori molto scuri contano come uno solo: la loro tinta non si vede
+    const dark = g => g.hsv[2] < 0.25;
+    const candidates = groups
+        .filter(g => g.share >= 0.005)
+        .map(g => ({g, score: Math.sqrt(g.share) * (0.35 + g.hsv[1]) * (dark(g) ? 0.4 : 1)}))
+        .sort((a, b) => b.score - a.score);
+    const picked = [];
+    for (const {g} of candidates) {
+        const [h, s, v] = g.hsv;
+        const clash = picked.some(p => {
+            const [ph, ps, pv] = p.hsv;
+            if (dark(g) || dark(p))
+                return dark(g) && dark(p);
+            if (s >= 0.2 && ps >= 0.2)
+                return hueDistance(h, ph) < 0.04 && Math.abs(v - pv) < 0.35;
+            return Math.abs(v - pv) < 0.15 && Math.abs(s - ps) < 0.2;
+        });
+        if (!clash)
+            picked.push(g);
+        if (picked.length >= max)
+            break;
+    }
+    return picked.map(g => g.mean.map(x => Math.round(x)));
+}
+
 function colors(job) {
     const out = {};
     for (const {src} of job.items) {
         try {
-            out[src] = accentColor(src);
+            const groups = analyze(src);
+            out[src] = groups ? {accent: accentColor(groups), palette: paletteColors(groups)} : null;
         } catch (e) {
             printerr(`color failed ${src}: ${e.message}`);
         }
