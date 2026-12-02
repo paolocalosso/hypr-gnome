@@ -37,9 +37,9 @@ err()     { printf '%s[ERR]%s  %s\n' "$RED" "$RESET" "$*" >&2; }
 USER_COMPONENTS=(
     bms-rwc hidetopbar openbar omnipanel global-menu
     hypr-motion hypr-paper menu-switch-animation
-    shell-desktop-icons gnome-spotlight theme
+    shell-desktop-icons gnome-spotlight theme icons
 )
-SYSTEM_COMPONENTS=(gnome-shell theme-root gdm)
+SYSTEM_COMPONENTS=(gnome-shell theme-root icons-root gdm)
 
 describe() {
     case "$1" in
@@ -55,6 +55,8 @@ describe() {
         gnome-spotlight)       echo "Launchpad Search / gnome-spotlight (build con bun)" ;;
         theme)                 echo "Tema GTK vince_mag-dark-gruvbox (link ~/.themes, gtk-3.0, gtk-4.0)" ;;
         gnome-shell)           echo "gnome-shell patchato + hook apt (sudo, solo con --system)" ;;
+        icons)                 echo "Icone Tela (tutti i colori, -a) e cursori Qogir per l'utente (scaricati da GitHub)" ;;
+        icons-root)            echo "Icone Tela e cursori Qogir di sistema, per root (sudo, solo con --system)" ;;
         theme-root)            echo "Tema GTK anche per le app aperte da root (link in /root, sudo, solo con --system)" ;;
         gdm)                   echo "Schermata di login GDM (sudo, interattivo, solo con --system)" ;;
     esac
@@ -284,9 +286,68 @@ do_theme() {
     relink "$HOME/.config/gtk-4.0"               "$t/gtk-4.0" || return 1
 }
 
+# Icone Tela e cursori Qogir (vinceliuice): sorgenti in ~/.cache/hypr-gnome,
+# aggiornati a ogni esecuzione. Da utente gli script installano in
+# ~/.local/share/icons, da root in /usr/share/icons.
+ICON_SRC="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-gnome"
+ICON_REPOS=(
+    "Tela-icon-theme|https://github.com/vinceliuice/Tela-icon-theme.git|-a"
+    "Qogir-icon-theme|https://github.com/vinceliuice/Qogir-icon-theme.git|"
+)
+
+fetch_icon_sources() {
+    local entry name url
+    mkdir -p "$ICON_SRC"
+    for entry in "${ICON_REPOS[@]}"; do
+        IFS='|' read -r name url _ <<<"$entry"
+        if [[ -d "$ICON_SRC/$name/.git" ]]; then
+            git -C "$ICON_SRC/$name" pull -q --ff-only || warn "$name: aggiornamento non riuscito, uso la copia che c'è"
+        else
+            git clone -q --depth 1 "$url" "$ICON_SRC/$name" || { err "$name: download non riuscito (rete?)"; return 1; }
+        fi
+    done
+}
+
+run_icon_installers() {
+    # $1: "" da utente, "sudo" per root
+    local entry name args
+    for entry in "${ICON_REPOS[@]}"; do
+        IFS='|' read -r name _ args <<<"$entry"
+        echo "  $name ${args:+($args) }${1:+come root}"
+        # shellcheck disable=SC2086
+        ( cd "$ICON_SRC/$name" && $1 bash ./install.sh $args >/dev/null ) || { err "$name: installazione non riuscita"; return 1; }
+    done
+}
+
+# Le versioni recenti di Qogir si chiamano Qogir-Ubuntu-Dark (non più
+# Qogir-ubuntu-dark) e lo script toglie quelle vecchie: aggiorna il cursore
+# di GNOME se puntava al nome vecchio.
+fix_qogir_cursor() {
+    command -v gsettings >/dev/null || return 0
+    local cur new
+    cur="$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null | tr -d "'")"
+    [[ "$cur" == Qogir* ]] || return 0
+    new="$(sed -E 's/-([a-z])/-\u\1/g' <<<"$cur")"
+    [[ "$new" == "$cur" ]] && return 0
+    if [[ -d "$HOME/.local/share/icons/$new" || -d "/usr/share/icons/$new" ]]; then
+        gsettings set org.gnome.desktop.interface cursor-theme "$new" && echo "  cursore di GNOME: $cur → $new"
+    fi
+}
+
+do_icons() {
+    fetch_icon_sources || return 1
+    run_icon_installers "" || return 1
+    fix_qogir_cursor
+}
+
 # ── Componenti di sistema (--system) ──────────────────────────────────────────
 do_gnome-shell() { ( cd "$REPO/shell/blur-my-rounded-window-corners" && bash install.sh ); }
 do_gdm()         { sudo bash "$REPO/css/gdm-custom/gdm-custom.sh"; }
+
+do_icons-root() {
+    fetch_icon_sources || return 1
+    run_icon_installers sudo
+}
 
 # Come relink, ma nella home di root (sudo nautilus, synaptic...).
 relink_root() {
