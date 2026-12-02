@@ -20,12 +20,17 @@
  *
  * And for the border of the dash / Dash to Dock (one dock per monitor): the
  * #dash actor of each dock gets "obar-mon-<index>" (see dashBorderCss).
+ *
+ * The shell's modal dialogs (log out, power off, authentication...) go with the
+ * menus, as Open Bar paints them with the menu border: their .modal-dialog box
+ * gets "obar-mon-<index>" when the dialog opens (see dialogBorderCss).
  */
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
+import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
 const UUID = 'hypr-paper@oprtorino.net';
 const SCHEMA = 'org.gnome.shell.extensions.hypr-paper';
@@ -45,6 +50,7 @@ let tagId = 0;
 let monitorsChangedId = 0;
 let reloadId = 0;
 let origOpen = null;
+let origDialogOpen = null;
 let colors = {};
 
 function schemaDirs() {
@@ -234,6 +240,18 @@ function monitorIndexFor(boxPointer) {
     return index >= 0 ? index : layout.primaryIndex;
 }
 
+// A ModalDialog shows its .modal-dialog box (dialogLayout._dialog) on the
+// monitor its constraint was set to when it opened
+function tagDialog(dialog) {
+    const box = dialog?.dialogLayout?._dialog;
+    if (!box?.has_style_class_name?.('modal-dialog'))
+        return;
+    let index = dialog._monitorConstraint?.index;
+    if (!Number.isInteger(index) || index < 0)
+        index = global.display.get_current_monitor();
+    setMonitorClass(box, index);
+}
+
 // The BoxPointer of a popup menu holds the menu's .popup-menu-content box
 function tagMenu(boxPointer) {
     const content = boxPointer?.bin?.get_child?.();
@@ -285,6 +303,19 @@ export function init(ext) {
         }
         return origOpen.apply(this, args);
     };
+
+    origDialogOpen = ModalDialog.ModalDialog.prototype.open;
+    ModalDialog.ModalDialog.prototype.open = function (...args) {
+        const ret = origDialogOpen.apply(this, args);
+        if (enabled()) {
+            try {
+                tagDialog(this);
+            } catch (e) {
+                console.log(`[openbar] dialog monitor class: ${e}`);
+            }
+        }
+        return ret;
+    };
 }
 
 /** Stop following Hypr Paper and undo the injection. */
@@ -292,6 +323,10 @@ export function dispose() {
     if (origOpen) {
         BoxPointer.BoxPointer.prototype.open = origOpen;
         origOpen = null;
+    }
+    if (origDialogOpen) {
+        ModalDialog.ModalDialog.prototype.open = origDialogOpen;
+        origDialogOpen = null;
     }
     if (keyChangedId && obar?._settings)
         obar._settings.disconnect(keyChangedId);
@@ -412,6 +447,29 @@ export function dashBorderCss(alpha) {
         }
         #dash.${CLASS_PREFIX}${i} .dash-separator {
             background-color: ${color} !important;
+        }`;
+    });
+    return css;
+}
+
+/**
+ * One border-color rule per monitor for the shell's modal dialogs, or '' when
+ * the menu option is off or Hypr Paper has no colors. Only the colour: the
+ * width stays whatever Open Bar (Gnome Shell styles) or the theme gives them.
+ *
+ * @param {number} alpha - border opacity, as for the menu border
+ */
+export function dialogBorderCss(alpha) {
+    if (!enabled() || !openHyprPaper())
+        return '';
+    let css = '';
+    Main.layoutManager.monitors.forEach((_m, i) => {
+        const rgb = colorForMonitor(i);
+        if (!rgb)
+            return;
+        css += `
+        .modal-dialog.${CLASS_PREFIX}${i} {
+            border-color: rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha}) !important; /* dialog border from the wallpaper (local patch OPR) */
         }`;
     });
     return css;

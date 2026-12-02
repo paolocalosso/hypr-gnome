@@ -2075,7 +2075,7 @@ class OpenbarPrefs {
         });
         menugrid.attach(mbWallLbl, 1, rowbar, 1, 1);
 
-        let mbWallSwitch = this.createSwitchWidget('mb-wallpaper', 'Accent color of the Hypr Paper wallpaper on the monitor where the menu opens (overrides Border Color)');
+        let mbWallSwitch = this.createSwitchWidget('mb-wallpaper', 'Accent color of the Hypr Paper wallpaper on the monitor where the menu or the shell dialog opens (overrides Border Color)');
         menugrid.attach(mbWallSwitch, 2, rowbar, 1, 1);
         const syncMbColor = () => {
             menubColorChooser.sensitive = !this._settings.get_boolean('mb-wallpaper');

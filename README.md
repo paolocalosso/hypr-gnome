@@ -62,6 +62,12 @@ rule per monitor. The colours are read from Hypr Paper's `monitor-colors`
 key, through its schema in its own folder; without Hypr Paper, or with the
 switch off, the border keeps Border Color.
 
+The same switch covers the shell's modal dialogs (log out, power off,
+authentication…), which Open Bar paints with the menu border: their
+`.modal-dialog` box gets the class of the monitor it opens on. Only the colour
+changes; the width is whatever Open Bar's Gnome Shell styles or the theme give
+them.
+
 In **Bar Border**, **Color from Wallpaper** does the same for the border of
 the Islands / Trilands buttons, on every panel (OmniPanel's too). Here the
 class goes on the three zone boxes of each panel (`#panelLeft`,

@@ -3936,6 +3936,8 @@ function getStylesheet(obar, Me) {
         //     width: 24px;
         //     height: 24px; }
     }
+    // Local patch (OPR): per-monitor border color of the modal dialogs from the Hypr Paper wallpaper
+    stylesheet += HyprPaper.dialogBorderCss(borderAlpha);
     return stylesheet;
 }
 
