@@ -1,0 +1,9 @@
+{
+  "uuid": "menu-switch-animation@oprtorino.net",
+  "name": "Menu Switch Animation",
+  "description": "Ogni menù della barra superiore, Global Menu compreso, si apre con la stessa animazione anche quando si passa direttamente da un menù all'altro. Effetti e curve bezier come Hypr Motion, con l'opzione di seguirne le impostazioni.",
+  "shell-version": ["50", "51"],
+  "settings-schema": "org.gnome.shell.extensions.menu-switch-animation",
+  "url": "https://oprtorino.net",
+  "version": 4
+}
