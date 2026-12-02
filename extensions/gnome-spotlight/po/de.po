@@ -1,0 +1,147 @@
+# Translatable messages from gnome-spotlight.
+msgid ""
+msgstr ""
+"Project-Id-Version: \n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: Malte H.\n"
+"Language-Team: \n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "App"
+msgstr "App"
+
+msgid "Border"
+msgstr "Rahmen"
+
+msgid "Border color"
+msgstr "Rahmenfarbe"
+
+msgid "Border width"
+msgstr "Rahmenbreite"
+
+msgid "Browse files and folders"
+msgstr "Dateien und Ordner durchsuchen"
+
+msgid "Calculate"
+msgstr "Berechnen"
+
+msgid "Calculator"
+msgstr "Taschenrechner"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Change"
+msgstr "Ändern"
+
+msgid "Color from the wallpaper"
+msgstr "Farbe aus dem Hintergrundbild"
+
+msgid "Command"
+msgstr "Befehl"
+
+msgid "Corner radius"
+msgstr "Eckenradius"
+
+msgid "Could not open the result"
+msgstr "Das Ergebnis konnte nicht geöffnet werden"
+
+msgid "Disabled"
+msgstr "Deaktiviert"
+
+msgid "Esc cancels. Backspace disables the shortcut."
+msgstr ""
+"Esc bricht ab.\n"
+"Backspace löscht die Tastenkombination."
+
+msgid "File"
+msgstr "Datei"
+
+msgid "Folder"
+msgstr "Ordner"
+
+msgid "Maximum results"
+msgstr "Maximale Anzahl an Ergebnissen"
+
+msgid "Prefixes"
+msgstr "Präfixe"
+
+msgid "Press Enter to copy the result"
+msgstr "Drücke die Eingabetaste, um das Ergebnis zu kopieren"
+
+msgid "Press the new shortcut"
+msgstr "Drücke die neue Tastenkombination"
+
+msgid "Run in background"
+msgstr "Im Hintergrund ausführen"
+
+msgid "Run in terminal"
+msgstr "Im Terminal ausführen"
+
+msgid "Search"
+msgstr "Suchen"
+
+msgid "Search apps, windows, files or type a calculation"
+msgstr "Apps und Dateien oder Berechnungen suchen"
+
+msgid "Search the web"
+msgstr "Das Web durchsuchen"
+
+msgid "Search the web for “%s”"
+msgstr "„%s“ im Internet suchen"
+
+msgid "Shortcut"
+msgstr "Tastenkombination"
+
+msgid "Switch to %s"
+msgstr "Zu „%s“ wechseln"
+
+msgid "System"
+msgstr "System"
+
+msgid "Use Super, Ctrl or Alt together with another key."
+msgstr "Benutze Super, Strg oder Alt zusammen mit einer anderen Taste."
+
+msgid "Use the theme color"
+msgstr "Farbe des Themas verwenden"
+
+msgid "Web"
+msgstr "Web"
+
+msgid "Web search address (%s is the searched text)"
+msgstr "Adresse für die Websuche (%s wird durch den Suchbegriff ersetzt)"
+
+msgid "Window"
+msgstr "Fenster"
+
+msgid "Accent color of the Hypr Paper wallpaper on the panel's monitor"
+msgstr "Akzentfarbe des Hypr-Paper-Hintergrunds auf dem Bildschirm des Panels"
+
+msgid "Add"
+msgstr "Hinzufügen"
+
+msgid "Address (%s is the searched text)"
+msgstr "Adresse (%s wird durch den Suchbegriff ersetzt)"
+
+msgid "Keyword"
+msgstr "Kürzel"
+
+msgid "Keyword searches"
+msgstr "Suchkürzel"
+
+msgid "New keyword search"
+msgstr "Neues Suchkürzel"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Search %s for “%s”"
+msgstr "Auf %s suchen: „%s“"
+
+msgid "Type the keyword before the text, for example: @y cats"
+msgstr "Kürzel vor den Text schreiben, zum Beispiel: @y Katzen"

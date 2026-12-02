@@ -1,0 +1,136 @@
+# Mensagens traduzíveis de launchpad-search.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Accent color of the Hypr Paper wallpaper on the panel's monitor"
+msgstr ""
+
+msgid "Add"
+msgstr ""
+
+msgid "Address (%s is the searched text)"
+msgstr ""
+
+msgid "App"
+msgstr ""
+
+msgid "Border"
+msgstr ""
+
+msgid "Border color"
+msgstr ""
+
+msgid "Border width"
+msgstr ""
+
+msgid "Browse files and folders"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "Calculator"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Change"
+msgstr ""
+
+msgid "Color from the wallpaper"
+msgstr ""
+
+msgid "Command"
+msgstr ""
+
+msgid "Corner radius"
+msgstr ""
+
+msgid "Could not open the result"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "Esc cancels. Backspace disables the shortcut."
+msgstr ""
+
+msgid "File"
+msgstr ""
+
+msgid "Folder"
+msgstr ""
+
+msgid "Keyword"
+msgstr ""
+
+msgid "Keyword searches"
+msgstr ""
+
+msgid "Maximum results"
+msgstr ""
+
+msgid "New keyword search"
+msgstr ""
+
+msgid "Prefixes"
+msgstr ""
+
+msgid "Press Enter to copy the result"
+msgstr ""
+
+msgid "Press the new shortcut"
+msgstr ""
+
+msgid "Remove"
+msgstr ""
+
+msgid "Run in background"
+msgstr ""
+
+msgid "Run in terminal"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Search %s for “%s”"
+msgstr ""
+
+msgid "Search apps, windows, files or type a calculation"
+msgstr ""
+
+msgid "Search the web"
+msgstr ""
+
+msgid "Search the web for “%s”"
+msgstr ""
+
+msgid "Shortcut"
+msgstr ""
+
+msgid "Switch to %s"
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid "Type the keyword before the text, for example: @y cats"
+msgstr ""
+
+msgid "Use Super, Ctrl or Alt together with another key."
+msgstr ""
+
+msgid "Use the theme color"
+msgstr ""
+
+msgid "Web"
+msgstr ""
+
+msgid "Web search address (%s is the searched text)"
+msgstr ""
+
+msgid "Window"
+msgstr ""

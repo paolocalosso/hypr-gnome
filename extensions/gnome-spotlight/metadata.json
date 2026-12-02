@@ -1,0 +1,10 @@
+{
+  "uuid": "launchpad-search@mateusseiboth.github.io",
+  "name": "Launchpad Search",
+  "description": "Search bar on Super+Alt+Space: apps, open windows, calculations, unit conversions, commands, files, system actions, web search and results from the overview search providers.\n\nPressing Enter on a calculation or conversion copies the result to the clipboard. Unit conversions use GNOME Calculator.\n\nSearches starting with ? are sent to DuckDuckGo to show the first 10 web results.\n\nKeyword searches (for example @y for YouTube) and the shortcut can be changed in the preferences.\n\nGerman translation by Malte H. (https://github.com/raqu1n). Thanks!",
+  "shell-version": ["50", "51"],
+  "url": "https://github.com/mateusseiboth/gnome-spotlight",
+  "settings-schema": "org.gnome.shell.extensions.launchpad-search",
+  "gettext-domain": "launchpad-search",
+  "version-name": "1.3.0"
+}

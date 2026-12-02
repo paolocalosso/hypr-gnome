@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="launchpad-search">
+  <schema id="org.gnome.shell.extensions.launchpad-search" path="/org/gnome/shell/extensions/launchpad-search/">
+    <key name="toggle-launcher" type="as">
+      <default><![CDATA[['<Super><Alt>space']]]></default>
+      <summary>Shortcut that opens the search</summary>
+    </key>
+    <key name="web-search-url" type="s">
+      <default>'https://www.google.com/search?q=%s'</default>
+      <summary>Web search address, %s is replaced by the searched text</summary>
+    </key>
+    <key name="max-results" type="i">
+      <range min="3" max="20"/>
+      <default>8</default>
+      <summary>Maximum number of results shown</summary>
+    </key>
+    <key name="keyword-searches" type="a{ss}">
+      <default>{'@y': 'https://www.youtube.com/results?search_query=%s', '@w': 'https://en.wikipedia.org/w/index.php?search=%s'}</default>
+      <summary>Keyword searches: typing the keyword before the text opens the address, %s is replaced by the text</summary>
+    </key>
+    <key name="border-width" type="i">
+      <range min="0" max="10"/>
+      <default>1</default>
+      <summary>Panel border width in pixels</summary>
+    </key>
+    <key name="border-radius" type="i">
+      <range min="0" max="40"/>
+      <default>25</default>
+      <summary>Panel corner radius in pixels</summary>
+    </key>
+    <key name="border-color" type="s">
+      <default>''</default>
+      <summary>Panel border color as a CSS color, empty uses the theme color</summary>
+    </key>
+    <key name="border-color-from-wallpaper" type="b">
+      <default>false</default>
+      <summary>Take the border color from the wallpaper of the monitor where the panel opens, as set by Hypr Paper</summary>
+    </key>
+  </schema>
+</schemalist>
