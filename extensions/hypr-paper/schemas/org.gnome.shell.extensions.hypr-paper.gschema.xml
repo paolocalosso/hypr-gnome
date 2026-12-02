@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.hypr-paper" path="/org/gnome/shell/extensions/hypr-paper/">
+    <key name="wallpaper-dir" type="s">
+      <default>'~/Pictures/Wallpapers'</default>
+      <summary>Cartella degli sfondi</summary>
+    </key>
+    <key name="toggle-picker" type="as">
+      <default><![CDATA[['<Super>w']]]></default>
+      <summary>Scorciatoia per aprire il picker</summary>
+    </key>
+    <key name="corner-radius" type="i">
+      <range min="0" max="64"/>
+      <default>18</default>
+      <summary>Raggio degli angoli delle anteprime</summary>
+    </key>
+    <key name="thumb-width" type="i">
+      <range min="120" max="600"/>
+      <default>300</default>
+      <summary>Larghezza delle anteprime nel carosello</summary>
+    </key>
+    <key name="panel-border-width" type="i">
+      <range min="0" max="12"/>
+      <default>1</default>
+      <summary>Spessore del bordo della finestra di scelta</summary>
+    </key>
+    <key name="panel-border-color" type="s">
+      <default>'rgba(235,219,178,0.10)'</default>
+      <summary>Colore del bordo della finestra di scelta</summary>
+    </key>
+    <key name="highlight-color" type="s">
+      <default>'#fabd2f'</default>
+      <summary>Colore che evidenzia l'anteprima e il monitor selezionati</summary>
+    </key>
+    <key name="transition-effect" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="fade"/>
+        <choice value="zoom"/>
+        <choice value="wipe"/>
+        <choice value="center"/>
+      </choices>
+      <default>'zoom'</default>
+      <summary>Effetto di comparsa del nuovo sfondo</summary>
+    </key>
+    <key name="transition-duration" type="i">
+      <range min="150" max="3000"/>
+      <default>700</default>
+      <summary>Durata dell'effetto di comparsa (ms)</summary>
+    </key>
+    <key name="panel-opacity" type="i">
+      <range min="0" max="100"/>
+      <default>55</default>
+      <summary>Opacità dello sfondo del riquadro, in percento</summary>
+    </key>
+    <key name="blur-background" type="b">
+      <default>true</default>
+      <summary>Sfoca quel che sta dietro al riquadro del picker</summary>
+    </key>
+    <key name="blur-with-bms" type="b">
+      <default>true</default>
+      <summary>Se Blur my Shell è attivo, lascia a lui il blur del riquadro (impostazioni dei popup)</summary>
+      <description>Serve la build di Blur my Shell con l'API opt-in (classe bms-popup-blur-target); spento, o senza BMS, si usa il blur nativo di GNOME.</description>
+    </key>
+    <key name="show-indicator" type="b">
+      <default>true</default>
+      <summary>Mostra l'icona nella barra</summary>
+    </key>
+    <key name="apply-lockscreen" type="b">
+      <default>true</default>
+      <summary>Applica lo sfondo anche alla schermata di blocco</summary>
+    </key>
+    <key name="monitor-colors" type="s">
+      <default>'{}'</default>
+      <summary>Colore d'accento dello sfondo di ogni monitor (JSON), letto da Rounded Window Corners</summary>
+    </key>
+    <key name="monitor-wallpapers" type="s">
+      <default>'{}'</default>
+      <summary>Mappa monitor → immagine (JSON)</summary>
+    </key>
+  </schema>
+</schemalist>
