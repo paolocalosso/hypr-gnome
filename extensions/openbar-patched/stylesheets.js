@@ -23,6 +23,7 @@ import Gio from 'gi://Gio';
 import Pango from 'gi://Pango';
 import GLib from 'gi://GLib';
 import * as Utils from './utils.js';
+import * as HyprPaper from './hyprpaper.js'; // Local patch (OPR)
 
 Gio._promisify(Gio.File.prototype, 'load_contents_async', 'load_contents_finish');
 Gio._promisify(Gio.File.prototype, 'move_async', 'move_finish');
@@ -2126,6 +2127,10 @@ function getStylesheet(obar, Me) {
             ${wmaxColorStyle}
         }
 
+        /* Local patch (OPR): Islands / Trilands border color per monitor from the Hypr Paper wallpaper */
+        ${(bartype == 'Islands' || bartype == 'Trilands') ? HyprPaper.barBorderCss(openbarClass, balpha,
+            borderWMax ? null : `rgba(${bgredwmax},${bggreenwmax},${bgbluewmax},${bgalphaWMax})`) : ''}
+
         #panel${openbarClass}:overview, #panel${openbarClass}:overview .panel-button {
             ${setOverview? '': overviewStyle}
         }
@@ -2440,6 +2445,8 @@ function getStylesheet(obar, Me) {
                 ${menuContentStyle}
             }
         `;
+        // Local patch (OPR): per-monitor menu border color from the Hypr Paper wallpaper
+        stylesheet += HyprPaper.menuBorderCss(openmenuClass, borderAlpha);
 
         stylesheet += `
             ${openmenuClass}.popup-menu-item {
