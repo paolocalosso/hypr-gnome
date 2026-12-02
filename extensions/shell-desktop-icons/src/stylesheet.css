@@ -1,0 +1,53 @@
+/* Shell Desktop Icons */
+
+.sdi-item {
+    border-radius: 10px;
+    padding: 6px 4px 4px 4px;
+    spacing: 4px;
+}
+
+.sdi-item:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.sdi-item:selected {
+    background-color: st-transparentize(-st-accent-color, 0.45);
+}
+
+.sdi-item:drop {
+    background-color: rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6);
+}
+
+.sdi-label {
+    color: #ffffff;
+    font-size: 10pt;
+    text-align: center;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+    /* Two lines, then "…" (the label wraps and ellipsizes). */
+    max-height: 2.7em;
+}
+
+.sdi-item:selected .sdi-label {
+    /* Show the whole name of a selected icon. */
+    max-height: 12em;
+}
+
+.sdi-item.symlink .sdi-label {
+    font-style: italic;
+}
+
+.sdi-rubberband {
+    background-color: st-transparentize(-st-accent-color, 0.75);
+    border: 1px solid -st-accent-color;
+    border-radius: 3px;
+}
+
+.sdi-name-entry {
+    min-width: 320px;
+}
+
+.sdi-name-error {
+    color: #ff7b63;
+    font-size: 9pt;
+}

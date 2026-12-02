@@ -1,0 +1,269 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: shell-desktop-icons\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/desktopItem.js:95
+msgid "Home"
+msgstr "Home"
+
+#: src/desktopItem.js:97
+msgid "Trash"
+msgstr "Cestino"
+
+#: src/desktopManager.js:821
+msgid "Open %d Item"
+msgid_plural "Open %d Items"
+msgstr[0] "Apri %d elemento"
+msgstr[1] "Apri %d elementi"
+
+#: src/desktopManager.js:957
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] "%d elemento"
+msgstr[1] "%d elementi"
+
+#: src/desktopManager.js:21
+msgid "Open in Tabby"
+msgstr "Apri in Tabby"
+
+#: src/desktopManager.js:21
+msgid "Open in Terminal"
+msgstr "Apri nel terminale"
+
+#: src/desktopManager.js:791
+msgid "New Folder…"
+msgstr "Nuova cartella…"
+
+#: src/desktopManager.js:792
+msgid "Paste"
+msgstr "Incolla"
+
+#: src/desktopManager.js:797
+msgid "Select All"
+msgstr "Seleziona tutto"
+
+#: src/desktopManager.js:799
+msgid "Arrange Icons"
+msgstr "Disponi icone"
+
+#: src/desktopManager.js:800
+msgid "Show Desktop in Files"
+msgstr "Mostra la scrivania in File"
+
+#: src/desktopManager.js:803
+msgid "Change Background…"
+msgstr "Cambia sfondo…"
+
+#: src/desktopManager.js:804
+msgid "Display Settings"
+msgstr "Impostazioni schermo"
+
+#: src/desktopManager.js:805
+msgid "Desktop Icons Settings"
+msgstr "Impostazioni icone della scrivania"
+
+#: src/desktopManager.js:822
+msgid "Open"
+msgstr "Apri"
+
+#: src/desktopManager.js:827
+msgid "Properties"
+msgstr "Proprietà"
+
+#: src/desktopManager.js:832
+msgid "Empty Trash…"
+msgstr "Svuota cestino…"
+
+#: src/desktopManager.js:839
+msgid "Eject"
+msgstr "Espelli"
+
+#: src/desktopManager.js:841
+msgid "Unmount"
+msgstr "Smonta"
+
+#: src/desktopManager.js:851
+msgid "Don’t Allow Launching"
+msgstr "Non consentire l’esecuzione"
+
+#: src/desktopManager.js:851
+msgid "Allow Launching"
+msgstr "Consenti l’esecuzione"
+
+#: src/desktopManager.js:856
+msgid "Cut"
+msgstr "Taglia"
+
+#: src/desktopManager.js:857
+msgid "Copy"
+msgstr "Copia"
+
+#: src/desktopManager.js:859
+msgid "Rename…"
+msgstr "Rinomina…"
+
+#: src/desktopManager.js:862
+msgid "Move to Trash"
+msgstr "Sposta nel cestino"
+
+#: src/desktopManager.js:863
+msgid "Delete Permanently…"
+msgstr "Elimina definitivamente…"
+
+#: src/desktopManager.js:868
+msgid "Show in Files"
+msgstr "Mostra in File"
+
+#: src/desktopManager.js:880
+msgid "Open With"
+msgstr "Apri con"
+
+#: src/desktopManager.js:918
+msgid "New Folder"
+msgstr "Nuova cartella"
+
+#: src/desktopManager.js:921
+msgid "Create"
+msgstr "Crea"
+
+#: src/desktopManager.js:939
+msgid "Rename Folder"
+msgstr "Rinomina cartella"
+
+#: src/desktopManager.js:939
+msgid "Rename File"
+msgstr "Rinomina file"
+
+#: src/desktopManager.js:940
+msgid "Rename"
+msgstr "Rinomina"
+
+#: src/desktopManager.js:959
+msgid "Delete Permanently?"
+msgstr "Eliminare definitivamente?"
+
+#: src/desktopManager.js:960
+msgid "%s will be deleted permanently. This cannot be undone."
+msgstr "Eliminazione definitiva di %s: l’operazione non può essere annullata."
+
+#: src/desktopManager.js:961
+msgid "Delete"
+msgstr "Elimina"
+
+#: src/desktopManager.js:968
+msgid "Empty Trash?"
+msgstr "Svuotare il cestino?"
+
+#: src/desktopManager.js:969
+msgid "All items in the Trash will be deleted permanently."
+msgstr "Tutti gli elementi nel cestino verranno eliminati definitivamente."
+
+#: src/desktopManager.js:970
+msgid "Empty Trash"
+msgstr "Svuota cestino"
+
+#: src/desktopManager.js:983
+msgid "Eject failed"
+msgstr "Espulsione non riuscita"
+
+#: src/desktopManager.js:983
+msgid "Unmount failed"
+msgstr "Smontaggio non riuscito"
+
+#: src/dialogs.js:49
+msgid "Cancel"
+msgstr "Annulla"
+
+#: src/dialogs.js:80
+msgid "Names cannot contain “/”."
+msgstr "I nomi non possono contenere «/»."
+
+#: src/dialogs.js:82
+msgid "This name is not allowed."
+msgstr "Questo nome non è consentito."
+
+#: src/dialogs.js:85
+msgid "A file with this name already exists."
+msgstr "Esiste già un file con questo nome."
+
+#: src/prefs.js:9
+msgid "Small"
+msgstr "Piccole"
+
+#: src/prefs.js:9
+msgid "Standard"
+msgstr "Normali"
+
+#: src/prefs.js:9
+msgid "Large"
+msgstr "Grandi"
+
+#: src/prefs.js:18
+msgid "Appearance"
+msgstr "Aspetto"
+
+#: src/prefs.js:22
+msgid "Icon size"
+msgstr "Dimensione icone"
+
+#: src/prefs.js:32
+msgid "Show on the desktop"
+msgstr "Mostra sulla scrivania"
+
+#: src/prefs.js:35
+msgid "Home folder"
+msgstr "Cartella home"
+
+#: src/prefs.js:37
+msgid "Mounted drives"
+msgstr "Unità montate"
+
+#: src/prefs.js:37
+msgid "USB drives, network shares, FUSE mounts"
+msgstr "Chiavette USB, condivisioni di rete, mount FUSE"
+
+#: src/prefs.js:38
+msgid "Hidden files"
+msgstr "File nascosti"
+
+#: src/prefs.js:38
+msgid "Files starting with a dot and backup files"
+msgstr "File che iniziano con un punto e file di backup"
+
+#: src/prefs.js:50
+msgid "Forget icon positions of Home, Trash and drives"
+msgstr "Dimentica le posizioni di Home, Cestino e unità"
+
+#: src/prefs.js:51
+msgid "Files keep theirs: use “Arrange Icons” on the desktop to reset everything"
+msgstr "I file mantengono la propria: usa «Disponi icone» sulla scrivania per riordinare tutto"
+
+#: src/prefs.js:53
+msgid "Reset"
+msgstr "Ripristina"
+
+msgid "Show Desktop in %s"
+msgstr "Mostra la scrivania in %s"
+
+msgid "Show in %s"
+msgstr "Mostra in %s"
+
+msgid "Unlock Icon Positions"
+msgstr "Sblocca posizione icone"
+
+msgid "Lock Icon Positions"
+msgstr "Blocca posizione icone"
+
+msgid "Icon positions"
+msgstr "Posizione delle icone"
+
+msgid "Lock icon positions"
+msgstr "Blocca la posizione delle icone"
+
+msgid "Icons can still be dropped onto folders, drives and the Trash"
+msgstr "Le icone si possono comunque trascinare su cartelle, unità e Cestino"

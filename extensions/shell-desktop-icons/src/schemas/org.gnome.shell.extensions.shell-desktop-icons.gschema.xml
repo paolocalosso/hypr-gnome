@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <enum id="org.gnome.shell.extensions.shell-desktop-icons.IconSize">
+    <value nick="small" value="0"/>
+    <value nick="standard" value="1"/>
+    <value nick="large" value="2"/>
+  </enum>
+
+  <schema id="org.gnome.shell.extensions.shell-desktop-icons"
+          path="/org/gnome/shell/extensions/shell-desktop-icons/">
+    <key name="icon-size" enum="org.gnome.shell.extensions.shell-desktop-icons.IconSize">
+      <default>'standard'</default>
+      <summary>Icon size</summary>
+    </key>
+    <key name="show-home" type="b">
+      <default>true</default>
+      <summary>Show the Home folder on the desktop</summary>
+    </key>
+    <key name="show-trash" type="b">
+      <default>true</default>
+      <summary>Show the Trash on the desktop</summary>
+    </key>
+    <key name="show-volumes" type="b">
+      <default>true</default>
+      <summary>Show mounted drives on the desktop</summary>
+    </key>
+    <key name="show-hidden" type="b">
+      <default>false</default>
+      <summary>Show hidden and backup files</summary>
+    </key>
+    <key name="lock-positions" type="b">
+      <default>false</default>
+      <summary>Lock icon positions</summary>
+      <description>When set, icons can still be dropped onto folders, drives and the Trash, but not moved elsewhere on the desktop.</description>
+    </key>
+    <key name="special-positions" type="s">
+      <default>'{}'</default>
+      <summary>Saved positions of Home, Trash and drives (JSON: id → [x, y])</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -1,0 +1,10 @@
+{
+    "uuid": "shell-desktop-icons@oprtorino.net",
+    "name": "Shell Desktop Icons",
+    "description": "Desktop icons drawn by GNOME Shell itself: no helper window, so window effects (rounded corners, blur) never touch them and their menus are regular Shell menus.",
+    "shell-version": ["49", "50", "51"],
+    "settings-schema": "org.gnome.shell.extensions.shell-desktop-icons",
+    "url": "https://github.com/paolocalosso/shell-desktop-icons",
+    "gettext-domain": "shell-desktop-icons@oprtorino.net",
+    "version-name": "1.0"
+}
