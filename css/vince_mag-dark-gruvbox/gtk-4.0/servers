@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xbel version="1.0"
+      xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks"
+      xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info"
+>
+  <bookmark href="sftp://opr_ik_paolo/" added="2025-06-24T15:45:32.202998Z" modified="2025-06-27T11:00:49.698729Z" visited="2025-06-27T11:00:49.698726Z">
+    <title>/ on opr_ik_paolo</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-06-27T11:00:49.698728Z" count="2"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://petrioraclelinux/" added="2025-07-11T12:50:38.327305Z" modified="2025-07-11T12:50:38.327310Z" visited="2025-07-11T12:50:38.327307Z">
+    <title>/ on petrioraclelinux</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-07-11T12:50:38.327309Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://pcube/" added="2025-09-18T11:11:47.050063Z" modified="2025-09-18T11:11:47.050075Z" visited="2025-09-18T11:11:47.050067Z">
+    <title>/ on pcube</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-09-18T11:11:47.050070Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://pcube-debian/" added="2025-09-22T10:11:19.645193Z" modified="2025-11-03T16:19:50.278671Z" visited="2025-11-03T16:19:50.278662Z">
+    <title>/ on pcube-debian</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-11-03T16:19:50.278666Z" count="3"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="smb://100.77.166.48/" added="2025-09-22T13:37:55.291949Z" modified="2025-09-22T13:59:36.966065Z" visited="2025-09-22T13:59:36.966061Z">
+    <title>Windows shares on 100.77.166.48</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-09-22T13:59:36.966063Z" count="3"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://rppubuntuserver/" added="2025-09-26T07:52:59.099152Z" modified="2025-11-05T15:33:07.793288Z" visited="2025-11-05T15:33:07.793285Z">
+    <title>/ on rppubuntuserver</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-11-05T15:33:07.793287Z" count="3"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="smb://100.82.244.111/" added="2025-10-03T13:14:43.382579Z" modified="2025-10-07T08:22:25.832896Z" visited="2025-10-07T08:22:25.832891Z">
+    <title>Windows shares on 100.82.244.111</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-10-07T08:22:25.832894Z" count="2"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://intecno/" added="2025-10-06T08:59:50.945042Z" modified="2025-12-19T08:41:45.676720Z" visited="2025-12-19T08:41:45.676718Z">
+    <title>/ on intecno</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-12-19T08:41:45.676719Z" count="3"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://ik_opr_debian/" added="2025-10-10T13:35:00.520842Z" modified="2025-10-10T13:35:00.520847Z" visited="2025-10-10T13:35:00.520844Z">
+    <title>/ on ik_opr_debian</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-10-10T13:35:00.520845Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="smb://100.65.213.38/" added="2025-10-20T08:58:10.321274Z" modified="2025-10-20T08:58:10.321284Z" visited="2025-10-20T08:58:10.321278Z">
+    <title>Windows shares on 100.65.213.38</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-10-20T08:58:10.321281Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://corsaro/" added="2025-10-21T09:53:01.775245Z" modified="2025-10-24T09:10:16.912435Z" visited="2025-10-24T09:10:16.912427Z">
+    <title>/ on corsaro</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-10-24T09:10:16.912431Z" count="2"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="smb://192.168.50.5/" added="2025-10-23T13:23:35.719136Z" modified="2025-10-23T13:23:35.719147Z" visited="2025-10-23T13:23:35.719139Z">
+    <title>Windows shares on 192.168.50.5</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-10-23T13:23:35.719142Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://pcube-legalitorino-pfsense/" added="2025-10-23T13:53:14.798559Z" modified="2025-10-23T13:53:14.798563Z" visited="2025-10-23T13:53:14.798561Z">
+    <title>/ on pcube-legalitorino-pfsense</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-10-23T13:53:14.798562Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://romitialba/" added="2025-10-27T09:21:58.315149Z" modified="2025-10-27T09:21:58.315165Z" visited="2025-10-27T09:21:58.315153Z">
+    <title>/ on romitialba</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-10-27T09:21:58.315158Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://infopcube/" added="2025-11-10T09:50:52.943572Z" modified="2025-11-13T09:04:26.776174Z" visited="2025-11-13T09:04:26.776170Z">
+    <title>/ on infopcube</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-11-13T09:04:26.776172Z" count="3"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="smb://192.168.1.103/" added="2025-11-13T09:21:01.896373Z" modified="2025-11-13T09:21:01.896382Z" visited="2025-11-13T09:21:01.896376Z">
+    <title>Windows shares on 192.168.1.103</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-11-13T09:21:01.896378Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="smb://10.50.50.182/" added="2025-12-19T08:43:19.805750Z" modified="2025-12-19T08:43:19.805758Z" visited="2025-12-19T08:43:19.805753Z">
+    <title>Windows shares on 10.50.50.182</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-12-19T08:43:19.805756Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="smb://100.94.61.18/" added="2025-12-22T09:23:35.343225Z" modified="2025-12-22T09:23:35.343233Z" visited="2025-12-22T09:23:35.343228Z">
+    <title>Windows shares on 100.94.61.18</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2025-12-22T09:23:35.343230Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://proxima-debian/" added="2026-01-29T09:06:00.559883Z" modified="2026-01-29T09:06:00.559896Z" visited="2026-01-29T09:06:00.559886Z">
+    <title>/ on proxima-debian</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2026-01-29T09:06:00.559890Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="smb://100.119.153.40/" added="2026-02-04T15:33:17.684997Z" modified="2026-02-05T13:29:27.113161Z" visited="2026-02-05T13:29:27.113156Z">
+    <title>Windows shares on 100.119.153.40</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2026-02-05T13:29:27.113159Z" count="8"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://soseishi/" added="2026-02-05T13:13:40.768419Z" modified="2026-02-05T13:13:40.768428Z" visited="2026-02-05T13:13:40.768421Z">
+    <title>/ on soseishi</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2026-02-05T13:13:40.768424Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+  <bookmark href="sftp://ik_root_debian/" added="2026-02-10T15:38:38.083116Z" modified="2026-02-23T14:10:31.861193Z" visited="2026-02-23T14:10:31.861187Z">
+    <title>/ on ik_root_debian</title>
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <bookmark:applications>
+          <bookmark:application name="org.gnome.Nautilus" exec="&apos;org.gnome.Nautilus %u&apos;" modified="2026-02-23T14:10:31.861190Z" count="4"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+</xbel>
