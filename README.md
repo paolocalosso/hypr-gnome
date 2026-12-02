@@ -35,7 +35,7 @@ Poi logout/login (Wayland carica il codice nuovo delle estensioni solo così).
 | `extensions/gnome-spotlight` | Launchpad Search (TypeScript, build con bun) | `gnome-spotlight` |
 | `css/vince_mag-dark-gruvbox` | tema GTK/Shell | `theme`, `theme-root` (sudo) |
 | `css/gdm-custom` | personalizzazione GDM | `gdm` (sudo) |
-| (GitHub, vinceliuice) | icone Tela (`-a`, tutti i colori) e cursori Qogir | `icons`, `icons-root` (sudo) |
+| (GitHub, vinceliuice) | icone Tela manjaro e cursori Qogir | `icons` (sudo) |
 
 `./install.sh --list` elenca i componenti; `--only a,b` e `--skip a,b`
 restringono l'installazione.
@@ -57,15 +57,15 @@ restringono l'installazione.
   root (`sudo nautilus`, synaptic) hanno lo stesso aspetto; i vecchi restano
   come `*.bak-hypr-gnome-<data>`. Solo questo passo:
   `./install.sh --system --only theme-root`.
-- **Icone e cursori**: `icons` scarica (o aggiorna) in `~/.cache/hypr-gnome`
-  [Tela](https://github.com/vinceliuice/Tela-icon-theme) e
-  [Qogir](https://github.com/vinceliuice/Qogir-icon-theme) e lancia i loro
-  installer da utente (`~/.local/share/icons`); con `--system`, `icons-root`
-  li lancia con sudo (`/usr/share/icons`, quelle che vede root). Tela con
-  `-a` sono molti file: circa 1,2 GB e 700 mila file per ogni installazione.
-  Le versioni recenti di Qogir si chiamano `Qogir-Ubuntu-Dark` (prima
-  `Qogir-ubuntu-dark`) e il loro installer toglie quelle col nome vecchio: se il
-  cursore di GNOME puntava al nome vecchio, `install.sh` lo aggiorna.
+- **Icone e cursori** (con `--system`): `icons` scarica (o aggiorna) in
+  `~/.cache/hypr-gnome` [Tela](https://github.com/vinceliuice/Tela-icon-theme)
+  e [Qogir](https://github.com/vinceliuice/Qogir-icon-theme) e lancia i loro
+  installer con sudo: Tela solo nel colore `manjaro`, Qogir completo, in
+  `/usr/share/icons`, che vedono sia l'utente sia root. Le versioni recenti
+  di Qogir si chiamano `Qogir-Ubuntu-Dark` (prima `Qogir-ubuntu-dark`) e il
+  loro installer toglie quelle col nome vecchio: se il cursore di GNOME
+  puntava al nome vecchio, `install.sh` lo aggiorna. Solo questo passo:
+  `./install.sh --system --only icons`.
 - **`--force`**: passato agli installer `*-patched`, che altrimenti si fermano
   se l'estensione installata è stata modificata a mano (in quel caso
   `./pull-installed.sh` nella cartella del componente la riporta nel repo).

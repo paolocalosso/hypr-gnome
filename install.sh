@@ -37,9 +37,9 @@ err()     { printf '%s[ERR]%s  %s\n' "$RED" "$RESET" "$*" >&2; }
 USER_COMPONENTS=(
     bms-rwc hidetopbar openbar omnipanel global-menu
     hypr-motion hypr-paper menu-switch-animation
-    shell-desktop-icons gnome-spotlight theme icons
+    shell-desktop-icons gnome-spotlight theme
 )
-SYSTEM_COMPONENTS=(gnome-shell theme-root icons-root gdm)
+SYSTEM_COMPONENTS=(gnome-shell theme-root icons gdm)
 
 describe() {
     case "$1" in
@@ -55,8 +55,7 @@ describe() {
         gnome-spotlight)       echo "Launchpad Search / gnome-spotlight (build con bun)" ;;
         theme)                 echo "Tema GTK vince_mag-dark-gruvbox (link ~/.themes, gtk-3.0, gtk-4.0)" ;;
         gnome-shell)           echo "gnome-shell patchato + hook apt (sudo, solo con --system)" ;;
-        icons)                 echo "Icone Tela (tutti i colori, -a) e cursori Qogir per l'utente (scaricati da GitHub)" ;;
-        icons-root)            echo "Icone Tela e cursori Qogir di sistema, per root (sudo, solo con --system)" ;;
+        icons)                 echo "Icone Tela manjaro e cursori Qogir in /usr/share/icons (da GitHub, sudo, solo con --system)" ;;
         theme-root)            echo "Tema GTK anche per le app aperte da root (link in /root, sudo, solo con --system)" ;;
         gdm)                   echo "Schermata di login GDM (sudo, interattivo, solo con --system)" ;;
     esac
@@ -286,12 +285,12 @@ do_theme() {
     relink "$HOME/.config/gtk-4.0"               "$t/gtk-4.0" || return 1
 }
 
-# Icone Tela e cursori Qogir (vinceliuice): sorgenti in ~/.cache/hypr-gnome,
-# aggiornati a ogni esecuzione. Da utente gli script installano in
-# ~/.local/share/icons, da root in /usr/share/icons.
+# Icone Tela (solo il colore manjaro) e cursori Qogir (vinceliuice): sorgenti
+# in ~/.cache/hypr-gnome, aggiornati a ogni esecuzione. Installati solo nel
+# sistema (/usr/share/icons), che vedono sia l'utente sia root.
 ICON_SRC="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-gnome"
 ICON_REPOS=(
-    "Tela-icon-theme|https://github.com/vinceliuice/Tela-icon-theme.git|-a"
+    "Tela-icon-theme|https://github.com/vinceliuice/Tela-icon-theme.git|manjaro"
     "Qogir-icon-theme|https://github.com/vinceliuice/Qogir-icon-theme.git|"
 )
 
@@ -309,7 +308,7 @@ fetch_icon_sources() {
 }
 
 run_icon_installers() {
-    # $1: "" da utente, "sudo" per root
+    # $1: "sudo" per installare nel sistema, "" da utente
     local entry name args
     for entry in "${ICON_REPOS[@]}"; do
         IFS='|' read -r name _ args <<<"$entry"
@@ -334,19 +333,15 @@ fix_qogir_cursor() {
     fi
 }
 
-do_icons() {
-    fetch_icon_sources || return 1
-    run_icon_installers "" || return 1
-    fix_qogir_cursor
-}
 
 # ── Componenti di sistema (--system) ──────────────────────────────────────────
 do_gnome-shell() { ( cd "$REPO/shell/blur-my-rounded-window-corners" && bash install.sh ); }
 do_gdm()         { sudo bash "$REPO/css/gdm-custom/gdm-custom.sh"; }
 
-do_icons-root() {
+do_icons() {
     fetch_icon_sources || return 1
-    run_icon_installers sudo
+    run_icon_installers sudo || return 1
+    fix_qogir_cursor
 }
 
 # Come relink, ma nella home di root (sudo nautilus, synaptic...).
