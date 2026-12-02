@@ -1,0 +1,13 @@
+# Impostazioni del singolo PC (OmniPanel sì/no, componenti da saltare)
+local.conf
+
+# Python
+__pycache__/
+*.pyc
+
+# Backup lasciati in giro
+*.bak*
+
+# gnome-spotlight: dipendenze e build (anche nel suo .gitignore)
+extensions/gnome-spotlight/node_modules/
+extensions/gnome-spotlight/dist/

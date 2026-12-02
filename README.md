@@ -1,3 +1,101 @@
 # hypr-gnome
 
-Work in progress.
+Tutto il mio setup GNOME 51 in un solo repository: estensioni patchate e mie,
+tema GTK, gnome-shell patchato per il blur con angoli arrotondati e la
+schermata di login. Un pull e un install, su ogni PC.
+
+```bash
+git clone <url>/hypr-gnome.git ~/Documents/projects/hypr-gnome
+cd ~/Documents/projects/hypr-gnome
+./install.sh            # parte utente, niente sudo
+./install.sh --system   # la prima volta (o dopo un aggiornamento di gnome-shell)
+```
+
+Aggiornare dopo aver fatto push da un altro PC:
+
+```bash
+./install.sh --pull
+```
+
+Poi logout/login (Wayland carica il codice nuovo delle estensioni solo così).
+
+## Contenuto
+
+| Cartella | Cosa | Componente |
+|---|---|---|
+| `shell/blur-my-rounded-window-corners` | patch di gnome-shell + BMS e RWC patchati (tarball) | `gnome-shell` (sudo), `bms-rwc` |
+| `extensions/hidetopbar-patched` | Hide Top Bar patchata | `hidetopbar` |
+| `extensions/openbar-patched` | Open Bar con Trilands | `openbar` |
+| `extensions/omnipanel-patched` | OmniPanel patchata (solo dove serve) | `omnipanel` |
+| `extensions/global-menu-patched` | Global Menu | `global-menu` |
+| `extensions/hypr-motion` | animazioni finestre stile Hyprland | `hypr-motion` |
+| `extensions/hypr-paper` | cambio sfondo + colori per il bordo RWC | `hypr-paper` |
+| `extensions/menu-switch-animation` | animazione dei menù della barra | `menu-switch-animation` |
+| `extensions/shell-desktop-icons` | icone del desktop disegnate dalla Shell | `shell-desktop-icons` |
+| `extensions/gnome-spotlight` | Launchpad Search (TypeScript, build con bun) | `gnome-spotlight` |
+| `css/vince_mag-dark-gruvbox` | tema GTK/Shell | `theme` |
+| `css/gdm-custom` | personalizzazione GDM | `gdm` (sudo) |
+
+`./install.sh --list` elenca i componenti; `--only a,b` e `--skip a,b`
+restringono l'installazione.
+
+## Cosa fa install.sh
+
+- **Senza opzioni**: installa le estensioni nella cartella utente (salvando
+  prima ogni estensione già presente in `<uuid>.bak-<data>.tar.gz` accanto a
+  lei), le abilita, e fa puntare `~/.themes/vince_mag-dark-gruvbox`,
+  `~/.config/gtk-3.0` e `~/.config/gtk-4.0` alla copia del tema in questo
+  repository. I link o le cartelle di prima restano come
+  `*.bak-hypr-gnome-<data>`; `gtk-3.0/bookmarks` (non versionato) viene
+  copiato nella nuova posizione.
+- **`--system`**: in più ricostruisce gnome-shell patchato (solo se non lo è
+  già; 15-30 minuti) e installa l'hook apt, poi lancia `gdm-custom.sh`
+  (interattivo). Chiede la password di sudo.
+- **`--force`**: passato agli installer `*-patched`, che altrimenti si fermano
+  se l'estensione installata è stata modificata a mano (in quel caso
+  `./pull-installed.sh` nella cartella del componente la riporta nel repo).
+- **`--no-enable`**: installa senza abilitare.
+
+## File locale per PC
+
+Al primo avvio `install.sh` chiede se installare OmniPanel e scrive
+`local.conf` (non versionato):
+
+```ini
+OMNIPANEL=yes        # minisforum: yes · IdeaPad/Toshiba: no
+SKIP_ALWAYS=         # componenti da saltare sempre su questo PC
+```
+
+`./install.sh --reconfigure` rifà la domanda.
+
+## Requisiti
+
+- `glib-compile-schemas`, `rsync`, `tar`, `python3`, `git`
+- [bun](https://bun.sh) per gnome-spotlight (se manca, il componente viene
+  saltato con un avviso) e `msgfmt` (gettext) per le sue traduzioni
+- per `--system`: le sorgenti apt di gnome-shell (lo script le abilita)
+
+## Storia
+
+Ogni cartella è stata importata con `git subtree`-style merge, quindi
+`git log -- extensions/hypr-paper` mostra tutta la storia del progetto
+originale. I vecchi repository restano come archivio.
+
+Per riportare qui commit fatti nel frattempo su un vecchio repository:
+
+```bash
+git fetch <url-vecchio-repo> main
+git merge -s subtree -Xsubtree=extensions/<nome> FETCH_HEAD
+```
+
+### Global Menu patchata
+
+La patch di Global Menu sta solo sull'IdeaPad: qui c'è la 1.1.4 originale.
+Sull'IdeaPad:
+
+```bash
+cd extensions/global-menu-patched
+./pull-installed.sh
+git checkout -- metadata.json   # tiene la version 99
+git commit -am "Global Menu: patch dell'IdeaPad"
+```

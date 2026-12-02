@@ -1,0 +1,324 @@
+#!/usr/bin/env bash
+#
+# hypr-gnome — installa in un colpo solo tutte le estensioni, il tema GTK e
+# (con --system) gnome-shell patchato e la schermata GDM.
+#
+#   ./install.sh                 parte utente: estensioni + tema (niente sudo)
+#   ./install.sh --pull          git pull --ff-only, poi come sopra
+#   ./install.sh --system        in più: gnome-shell patchato e gdm-custom (sudo)
+#   ./install.sh --only a,b      solo i componenti indicati
+#   ./install.sh --skip a,b      tutti tranne quelli indicati
+#   ./install.sh --list          elenca i componenti
+#   ./install.sh --reconfigure   rifà le domande del file locale (local.conf)
+#   ./install.sh --force         passa --force agli installer *-patched
+#   ./install.sh --no-enable     non abilita le estensioni
+#
+# Ogni estensione già installata viene salvata prima in
+#   ~/.local/share/gnome-shell/extensions/<uuid>.bak-<data>.tar.gz
+# e i link del tema vecchi in ~/.config/gtk-*.bak-hypr-gnome-<data>.
+#
+# Su Wayland il codice nuovo delle estensioni si carica solo dopo logout/login.
+#
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONF="$REPO/local.conf"
+EXT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+
+BOLD=$'\e[1m'; GREEN=$'\e[32m'; YELLOW=$'\e[33m'; RED=$'\e[31m'; RESET=$'\e[0m'
+[[ -t 1 ]] || { BOLD=; GREEN=; YELLOW=; RED=; RESET=; }
+section() { printf '\n%s━━━ %s ━━━%s\n' "$BOLD" "$*" "$RESET"; }
+ok()      { printf '%s[OK]%s   %s\n' "$GREEN" "$RESET" "$*"; }
+warn()    { printf '%s[WARN]%s %s\n' "$YELLOW" "$RESET" "$*"; }
+err()     { printf '%s[ERR]%s  %s\n' "$RED" "$RESET" "$*" >&2; }
+
+# Componenti utente, nell'ordine di installazione.
+USER_COMPONENTS=(
+    bms-rwc hidetopbar openbar omnipanel global-menu
+    hypr-motion hypr-paper menu-switch-animation
+    shell-desktop-icons gnome-spotlight theme
+)
+SYSTEM_COMPONENTS=(gnome-shell gdm)
+
+describe() {
+    case "$1" in
+        bms-rwc)               echo "Blur My Shell + Rounded Window Corners (tarball patchati)" ;;
+        hidetopbar)            echo "Hide Top Bar patchata" ;;
+        openbar)               echo "Open Bar patchata (Trilands)" ;;
+        omnipanel)             echo "OmniPanel patchata (solo se attivata in local.conf)" ;;
+        global-menu)           echo "Global Menu" ;;
+        hypr-motion)           echo "Hypr Motion (animazioni finestre)" ;;
+        hypr-paper)            echo "Hypr Paper (sfondi)" ;;
+        menu-switch-animation) echo "Menu Switch Animation" ;;
+        shell-desktop-icons)   echo "Shell Desktop Icons" ;;
+        gnome-spotlight)       echo "Launchpad Search / gnome-spotlight (build con bun)" ;;
+        theme)                 echo "Tema GTK vince_mag-dark-gruvbox (link ~/.themes, gtk-3.0, gtk-4.0)" ;;
+        gnome-shell)           echo "gnome-shell patchato + hook apt (sudo, solo con --system)" ;;
+        gdm)                   echo "Schermata di login GDM (sudo, interattivo, solo con --system)" ;;
+    esac
+}
+
+usage() { sed -n '3,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+
+# ── Opzioni ───────────────────────────────────────────────────────────────────
+SYSTEM=0; PULL=0; FORCE=0; ENABLE=1; RECONF=0; ONLY=""; SKIP=""
+while (( $# )); do
+    case "$1" in
+        --system)      SYSTEM=1 ;;
+        --pull)        PULL=1 ;;
+        --force)       FORCE=1 ;;
+        --no-enable)   ENABLE=0 ;;
+        --reconfigure) RECONF=1 ;;
+        --only)        ONLY="${2:?--only vuole un elenco}"; shift ;;
+        --only=*)      ONLY="${1#*=}" ;;
+        --skip)        SKIP="${2:?--skip vuole un elenco}"; shift ;;
+        --skip=*)      SKIP="${1#*=}" ;;
+        --list)
+            for c in "${USER_COMPONENTS[@]}" "${SYSTEM_COMPONENTS[@]}"; do
+                printf '  %-22s %s\n' "$c" "$(describe "$c")"
+            done
+            exit 0 ;;
+        -h|--help)     usage; exit 0 ;;
+        *)             err "opzione sconosciuta: $1"; usage; exit 2 ;;
+    esac
+    shift
+done
+
+[[ $EUID -ne 0 ]] || { err "non lanciarlo come root: usa il tuo utente (sudo viene chiesto quando serve)"; exit 1; }
+
+in_list() { [[ ",$2," == *",$1,"* ]]; }
+wanted() {
+    local c="$1"
+    if [[ -n "$ONLY" ]]; then in_list "$c" "$ONLY" || return 1; fi
+    if [[ -n "$SKIP" ]]; then in_list "$c" "$SKIP" && return 1; fi
+    return 0
+}
+
+# ── git pull ──────────────────────────────────────────────────────────────────
+if (( PULL )); then
+    section "git pull"
+    if git -C "$REPO" pull --ff-only; then
+        # Il pull può aver cambiato questo stesso script: rilancia quello nuovo.
+        args=()
+        (( SYSTEM )) && args+=(--system)
+        (( FORCE ))  && args+=(--force)
+        (( ENABLE )) || args+=(--no-enable)
+        (( RECONF )) && args+=(--reconfigure)
+        [[ -n "$ONLY" ]] && args+=(--only "$ONLY")
+        [[ -n "$SKIP" ]] && args+=(--skip "$SKIP")
+        exec bash "$REPO/install.sh" ${args[@]+"${args[@]}"}
+    else
+        err "git pull non riuscito: risolvi a mano e rilancia"
+        exit 1
+    fi
+fi
+
+# ── File locale per PC (non versionato) ───────────────────────────────────────
+ask_yes_no() {
+    # $1 domanda, $2 default (y/n)
+    local reply def="$2" hint="[y/N]"
+    [[ "$def" == y ]] && hint="[Y/n]"
+    if [[ ! -t 0 ]]; then [[ "$def" == y ]]; return; fi
+    read -r -p "$1 $hint " reply
+    reply="${reply:-$def}"
+    [[ "$reply" =~ ^[yYsS] ]]
+}
+
+if [[ ! -f "$CONF" ]] || (( RECONF )); then
+    section "Configurazione di questo PC ($(hostname))"
+    omni=no
+    ask_yes_no "Installare OmniPanel su questo PC?" n && omni=yes
+    cat > "$CONF" <<EOF
+# hypr-gnome — impostazioni di questo PC ($(hostname)). Non versionato.
+# Rifai le domande con: ./install.sh --reconfigure
+
+# OmniPanel: yes / no
+OMNIPANEL=$omni
+
+# Componenti da saltare sempre su questo PC, separati da virgola
+# (vedi ./install.sh --list). Esempio: SKIP_ALWAYS=shell-desktop-icons
+SKIP_ALWAYS=
+EOF
+    ok "scritto $CONF"
+fi
+OMNIPANEL=no; SKIP_ALWAYS=""
+# shellcheck source=/dev/null
+source "$CONF"
+[[ -n "$SKIP_ALWAYS" ]] && SKIP="${SKIP:+$SKIP,}$SKIP_ALWAYS"
+
+# ── Utilità ───────────────────────────────────────────────────────────────────
+backup_ext() {
+    local dest="$EXT_DIR/$1"
+    [[ -d "$dest" ]] || return 0
+    local tarball="$dest.bak-$STAMP.tar.gz"
+    tar -czf "$tarball" -C "$EXT_DIR" "$1" && echo "  backup: $tarball"
+}
+
+ENABLE_QUEUE=()
+queue_enable() { (( ENABLE )) && ENABLE_QUEUE+=("$1"); return 0; }
+
+enable_now() {
+    local uuid="$1"
+    command -v gnome-extensions >/dev/null 2>&1 && gnome-extensions enable "$uuid" 2>/dev/null && return 0
+    # Su Wayland un'estensione mai vista dalla Shell non si abilita finché non
+    # si rientra: la si aggiunge direttamente all'elenco in dconf.
+    command -v gsettings >/dev/null 2>&1 || return 1
+    python3 - "$uuid" <<'PY' || return 1
+import ast, subprocess, sys
+uuid = sys.argv[1]
+cur = subprocess.run(["gsettings", "get", "org.gnome.shell", "enabled-extensions"],
+                     capture_output=True, text=True, check=True).stdout.strip()
+lst = ast.literal_eval(cur.removeprefix("@as ")) if cur else []
+if uuid not in lst:
+    lst.append(uuid)
+    subprocess.run(["gsettings", "set", "org.gnome.shell", "enabled-extensions", str(lst)], check=True)
+PY
+}
+
+patched_args() {
+    PATCHED_ARGS=()
+    (( FORCE ))  && PATCHED_ARGS+=(--force)
+    (( ENABLE )) || PATCHED_ARGS+=(--no-enable)
+    return 0
+}
+
+find_bun() {
+    local b
+    for b in "$(command -v bun 2>/dev/null)" "$HOME/.bun/bin/bun" "$HOME/bunx/node_modules/.bin/bun"; do
+        [[ -n "$b" && -x "$b" ]] && { echo "$b"; return 0; }
+    done
+    return 1
+}
+
+# ── Componenti utente ─────────────────────────────────────────────────────────
+do_bms-rwc() {
+    local src="$REPO/shell/blur-my-rounded-window-corners"
+    local bms="blur-my-shell@aunetx" rwc="rounded-window-corners@fxgn"
+    mkdir -p "$EXT_DIR"
+    backup_ext "$bms"; backup_ext "$rwc"
+    rm -rf "${EXT_DIR:?}/$bms"; mkdir -p "$EXT_DIR/$bms"
+    tar -xzf "$src/extensions/$bms.tar.gz" -C "$EXT_DIR/$bms" --strip-components=1 || return 1
+    mkdir -p "$EXT_DIR/$rwc"
+    tar -xzf "$src/extensions/$rwc.tar.gz" -C "$EXT_DIR/$rwc" --strip-components=1 || return 1
+    local fix="$src/patches/RoundedWindowCorners_gnome50_meta_is_wayland.patch"
+    if [[ -f "$fix" ]] && ! grep -q "typeof Meta.is_wayland_compositor" "$EXT_DIR/$rwc/manager/utils.js" 2>/dev/null; then
+        ( cd "$EXT_DIR/$rwc" && patch -p1 --forward -s < "$fix" ) || warn "patch RWC is_wayland non applicata"
+    fi
+    glib-compile-schemas "$EXT_DIR/$bms/schemas" 2>/dev/null || true
+    [[ -d "$EXT_DIR/$rwc/schemas" ]] && glib-compile-schemas "$EXT_DIR/$rwc/schemas" 2>/dev/null
+    if ! command -v dpkg-query >/dev/null || ! dpkg-query -W -f='${Version}' gnome-shell 2>/dev/null | grep -q '+patched'; then
+        warn "gnome-shell non sembra patchato: il blur con angoli arrotondati richiede ./install.sh --system"
+    fi
+    queue_enable "$bms"; queue_enable "$rwc"
+}
+
+do_hidetopbar()  { patched_args; bash "$REPO/extensions/hidetopbar-patched/install.sh"  ${PATCHED_ARGS[@]+"${PATCHED_ARGS[@]}"}; }
+do_openbar()     { patched_args; bash "$REPO/extensions/openbar-patched/install.sh"     ${PATCHED_ARGS[@]+"${PATCHED_ARGS[@]}"}; }
+do_global-menu() { patched_args; bash "$REPO/extensions/global-menu-patched/install.sh" ${PATCHED_ARGS[@]+"${PATCHED_ARGS[@]}"}; }
+do_omnipanel() {
+    if [[ "$OMNIPANEL" != yes ]]; then
+        echo "  OmniPanel disattivata per questo PC (local.conf: OMNIPANEL=$OMNIPANEL)"
+        return 2
+    fi
+    patched_args; bash "$REPO/extensions/omnipanel-patched/install.sh" ${PATCHED_ARGS[@]+"${PATCHED_ARGS[@]}"}
+}
+
+simple_ext() {
+    # $1 cartella in extensions/, $2 uuid
+    backup_ext "$2"
+    bash "$REPO/extensions/$1/install.sh" || return 1
+    queue_enable "$2"
+}
+do_hypr-motion()           { simple_ext hypr-motion           hypr-motion@paolo.local; }
+do_hypr-paper()            { simple_ext hypr-paper            hypr-paper@oprtorino.net; }
+do_menu-switch-animation() { simple_ext menu-switch-animation menu-switch-animation@oprtorino.net; }
+do_shell-desktop-icons()   { simple_ext shell-desktop-icons   shell-desktop-icons@oprtorino.net; }
+
+do_gnome-spotlight() {
+    local dir="$REPO/extensions/gnome-spotlight" uuid="launchpad-search@mateusseiboth.github.io" bun
+    if ! bun="$(find_bun)"; then
+        warn "bun non trovato: gnome-spotlight saltata."
+        warn "installa bun (curl -fsSL https://bun.sh/install | bash) e rilancia: ./install.sh --only gnome-spotlight"
+        return 2
+    fi
+    command -v msgfmt >/dev/null || warn "msgfmt (gettext) non trovato: la build potrebbe non compilare le traduzioni"
+    ( cd "$dir" && "$bun" install --frozen-lockfile >/dev/null ) || { err "bun install fallito (rete?)"; return 1; }
+    ( cd "$dir" && "$bun" run build ) || return 1
+    backup_ext "$uuid"
+    ( cd "$dir" && "$bun" scripts/install.ts ) || return 1
+    queue_enable "$uuid"
+}
+
+relink() {
+    # $1 link da creare, $2 destinazione nel repo
+    local link="$1" target="$2" old="" backup
+    if [[ -L "$link" && "$(readlink -f "$link")" == "$(readlink -f "$target")" ]]; then
+        echo "  $link → già nel repo"
+        return 0
+    fi
+    if [[ -e "$link" || -L "$link" ]]; then
+        backup="$link.bak-hypr-gnome-$STAMP"
+        echo "  NOTA: cambio il link del tema GTK $link (il vecchio resta come backup)"
+        if [[ -L "$link" ]]; then
+            old="$(readlink -f "$link")"
+            echo "  $link puntava a ${old:-(link rotto)}"
+        fi
+        mv "$link" "$backup" || return 1
+        [[ -z "$old" ]] && old="$backup"
+        echo "  backup: $backup"
+        # gtk-3.0/bookmarks non è versionato: portalo nella copia del repo.
+        if [[ -f "$old/bookmarks" && ! -e "$target/bookmarks" && -d "$target" ]]; then
+            cp -p "$old/bookmarks" "$target/bookmarks" && echo "  copiato bookmarks da $old"
+        fi
+    fi
+    mkdir -p "$(dirname "$link")"
+    ln -s "$target" "$link" && echo "  $link → $target"
+}
+
+do_theme() {
+    local t="$REPO/css/vince_mag-dark-gruvbox"
+    relink "$HOME/.themes/vince_mag-dark-gruvbox" "$t"        || return 1
+    relink "$HOME/.config/gtk-3.0"               "$t/gtk-3.0" || return 1
+    relink "$HOME/.config/gtk-4.0"               "$t/gtk-4.0" || return 1
+}
+
+# ── Componenti di sistema (--system) ──────────────────────────────────────────
+do_gnome-shell() { ( cd "$REPO/shell/blur-my-rounded-window-corners" && bash install.sh ); }
+do_gdm()         { sudo bash "$REPO/css/gdm-custom/gdm-custom.sh"; }
+
+# ── Esecuzione ────────────────────────────────────────────────────────────────
+DONE=(); FAILED=(); SKIPPED=()
+run() {
+    local c="$1" rc
+    section "$c — $(describe "$c")"
+    "do_$c"; rc=$?
+    case $rc in
+        0) DONE+=("$c") ;;
+        2) SKIPPED+=("$c") ;;
+        *) FAILED+=("$c"); err "$c non installato (codice $rc)" ;;
+    esac
+}
+
+echo "${BOLD}hypr-gnome${RESET} — $REPO"
+echo "PC: $(hostname) · OmniPanel: $OMNIPANEL · system: $( ((SYSTEM)) && echo sì || echo no)"
+
+for c in "${USER_COMPONENTS[@]}"; do wanted "$c" && run "$c"; done
+if (( SYSTEM )); then
+    for c in "${SYSTEM_COMPONENTS[@]}"; do wanted "$c" && run "$c"; done
+fi
+
+if (( ${#ENABLE_QUEUE[@]} )); then
+    section "Abilitazione estensioni"
+    for uuid in "${ENABLE_QUEUE[@]}"; do
+        if enable_now "$uuid"; then ok "$uuid"; else warn "abilita a mano dopo il login: gnome-extensions enable $uuid"; fi
+    done
+fi
+
+section "Riepilogo"
+(( ${#DONE[@]} ))    && ok   "installati: ${DONE[*]}"
+(( ${#SKIPPED[@]} )) && warn "saltati: ${SKIPPED[*]}"
+(( ${#FAILED[@]} ))  && err  "falliti: ${FAILED[*]}"
+(( SYSTEM )) || echo "gnome-shell patchato e GDM: ./install.sh --system"
+echo "${BOLD}${YELLOW}► Fai logout/login per caricare le estensioni aggiornate.${RESET}"
+(( ${#FAILED[@]} == 0 ))
