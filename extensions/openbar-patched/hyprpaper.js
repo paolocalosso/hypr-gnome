@@ -37,6 +37,7 @@ const SCHEMA = 'org.gnome.shell.extensions.hypr-paper';
 const KEY = 'mb-wallpaper';
 const BAR_KEY = 'bar-border-wallpaper';
 const DASH_KEY = 'dash-border-wallpaper';
+const DIALOG_BTN_KEY = 'dialog-buttons-wallpaper';
 const CLASS_PREFIX = 'obar-mon-';
 
 let obar = null;
@@ -45,6 +46,7 @@ let hpChangedId = 0;
 let keyChangedId = 0;
 let barKeyChangedId = 0;
 let dashKeyChangedId = 0;
+let dialogBtnKeyChangedId = 0;
 let uiAddedId = 0;
 let tagId = 0;
 let monitorsChangedId = 0;
@@ -113,7 +115,8 @@ function enabled(key = KEY) {
     }
 }
 
-const anyEnabled = () => enabled(KEY) || enabled(BAR_KEY) || enabled(DASH_KEY);
+const anyEnabled = () => enabled(KEY) || enabled(BAR_KEY) || enabled(DASH_KEY) || enabled(DIALOG_BTN_KEY);
+const dialogsTagged = () => enabled(KEY) || enabled(DIALOG_BTN_KEY);
 
 function setMonitorClass(actor, index) {
     if (!actor?.get_style_class_name)
@@ -281,6 +284,11 @@ export function init(ext) {
         scheduleTag(0);
         scheduleReload();
     });
+    dialogBtnKeyChangedId = obar._settings.connect(`changed::${DIALOG_BTN_KEY}`, () => {
+        if (enabled(DIALOG_BTN_KEY))
+            openHyprPaper();
+        scheduleReload();
+    });
     monitorsChangedId = Main.layoutManager.connect('monitors-changed', () => {
         scheduleTag(1000);
         if (anyEnabled())
@@ -307,7 +315,7 @@ export function init(ext) {
     origDialogOpen = ModalDialog.ModalDialog.prototype.open;
     ModalDialog.ModalDialog.prototype.open = function (...args) {
         const ret = origDialogOpen.apply(this, args);
-        if (enabled()) {
+        if (dialogsTagged()) {
             try {
                 tagDialog(this);
             } catch (e) {
@@ -337,6 +345,9 @@ export function dispose() {
     if (dashKeyChangedId && obar?._settings)
         obar._settings.disconnect(dashKeyChangedId);
     dashKeyChangedId = 0;
+    if (dialogBtnKeyChangedId && obar?._settings)
+        obar._settings.disconnect(dialogBtnKeyChangedId);
+    dialogBtnKeyChangedId = 0;
     if (uiAddedId)
         Main.layoutManager.uiGroup.disconnect(uiAddedId);
     uiAddedId = 0;
@@ -470,6 +481,49 @@ export function dialogBorderCss(alpha) {
         css += `
         .modal-dialog.${CLASS_PREFIX}${i} {
             border-color: rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha}) !important; /* dialog border from the wallpaper (local patch OPR) */
+        }`;
+    });
+    return css;
+}
+
+/**
+ * Dialog buttons tinted with the wallpaper accent of the dialog's monitor: a
+ * thin accent border, the default button slightly filled, hover and focus
+ * filled more. The text colour stays Open Bar's / the theme's. '' when the
+ * option is off or Hypr Paper has no colors.
+ */
+export function dialogButtonsCss() {
+    if (!enabled(DIALOG_BTN_KEY) || !openHyprPaper())
+        return '';
+    let css = '';
+    Main.layoutManager.monitors.forEach((_m, i) => {
+        const rgb = colorForMonitor(i);
+        if (!rgb)
+            return;
+        const c = a => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+        const sel = state => [
+            `.modal-dialog.${CLASS_PREFIX}${i} .modal-dialog-linked-button${state}`,
+            `.modal-dialog.${CLASS_PREFIX}${i} .modal-dialog-button${state}`,
+        ].join(', ');
+        css += `
+        /* dialog buttons from the wallpaper (local patch OPR) */
+        ${sel('')} {
+            border-color: ${c(0.35)} !important;
+        }
+        ${sel(':default')} {
+            background-color: ${c(0.25)} !important;
+            border-color: ${c(0.6)} !important;
+        }
+        ${sel(':hover')} {
+            background-color: ${c(0.35)} !important;
+            border-color: ${c(0.75)} !important;
+        }
+        ${sel(':focus')}, ${sel(':selected')} {
+            background-color: ${c(0.45)} !important;
+            border-color: ${c(0.95)} !important;
+        }
+        ${sel(':active')} {
+            background-color: ${c(0.6)} !important;
         }`;
     });
     return css;

@@ -2085,6 +2085,18 @@ class OpenbarPrefs {
 
         rowbar += 1;
 
+        // Local patch (OPR): shell dialog buttons tinted with the Hypr Paper wallpaper
+        let dlgBtnLbl = new Gtk.Label({
+            label: 'Dialog Buttons from Wallpaper',
+            halign: Gtk.Align.START,
+        });
+        menugrid.attach(dlgBtnLbl, 1, rowbar, 1, 1);
+
+        let dlgBtnSwitch = this.createSwitchWidget('dialog-buttons-wallpaper', 'Buttons of the shell dialogs (log out, power off, password...) tinted with the accent color of the Hypr Paper wallpaper on their monitor');
+        menugrid.attach(dlgBtnSwitch, 2, rowbar, 1, 1);
+
+        rowbar += 1;
+
         // Add a Auto FG color switch for Menu
         let autohgMenuLabel = new Gtk.Label({
             label: 'Auto Highlight Color',
