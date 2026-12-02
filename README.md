@@ -86,8 +86,10 @@ SKIP_ALWAYS=         # componenti da saltare sempre su questo PC
 ## Requisiti
 
 - `glib-compile-schemas`, `rsync`, `tar`, `python3`, `git`
-- [bun](https://bun.sh) per gnome-spotlight (se manca, il componente viene
-  saltato con un avviso) e `msgfmt` (gettext) per le sue traduzioni
+- [bun](https://bun.sh) per gnome-spotlight: se manca, `install.sh` lo
+  installa per l'utente in `~/.bun` (installer ufficiale se c'è `unzip`,
+  altrimenti lo zip della release estratto con python3); `msgfmt` (gettext)
+  per le sue traduzioni
 - per `--system`: le sorgenti apt di gnome-shell (lo script le abilita)
 
 ## Storia

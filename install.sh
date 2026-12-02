@@ -52,7 +52,7 @@ describe() {
         hypr-paper)            echo "Hypr Paper (sfondi)" ;;
         menu-switch-animation) echo "Menu Switch Animation" ;;
         shell-desktop-icons)   echo "Shell Desktop Icons" ;;
-        gnome-spotlight)       echo "Launchpad Search / gnome-spotlight (build con bun)" ;;
+        gnome-spotlight)       echo "Launchpad Search / gnome-spotlight (build con bun, che installa se manca)" ;;
         theme)                 echo "Tema GTK vince_mag-dark-gruvbox (link ~/.themes, gtk-3.0, gtk-4.0)" ;;
         gnome-shell)           echo "gnome-shell patchato + hook apt (sudo, solo con --system)" ;;
         icons)                 echo "Icone Tela manjaro e cursori Qogir in /usr/share/icons (da GitHub, sudo, solo con --system)" ;;
@@ -193,6 +193,38 @@ find_bun() {
     return 1
 }
 
+# Installa bun per l'utente in ~/.bun (niente sudo). Con unzip usa l'installer
+# ufficiale (aggiunge anche ~/.bun/bin al PATH della shell); senza, scarica lo
+# zip della release ed estrae il binario con python3.
+install_bun() {
+    if command -v unzip >/dev/null && command -v curl >/dev/null; then
+        curl -fsSL https://bun.sh/install | bash >/dev/null 2>&1 && return 0
+        warn "installer ufficiale di bun non riuscito, provo con lo zip della release"
+    fi
+    command -v curl >/dev/null || { err "serve curl per scaricare bun"; return 1; }
+    local arch tmp
+    case "$(uname -m)" in
+        x86_64)        arch=x64; grep -qw avx2 /proc/cpuinfo || arch=x64-baseline ;;
+        aarch64|arm64) arch=aarch64 ;;
+        *)             err "architettura $(uname -m) non supportata da bun"; return 1 ;;
+    esac
+    tmp="$(mktemp -d)"
+    curl -fsSL -o "$tmp/bun.zip" "https://github.com/oven-sh/bun/releases/latest/download/bun-linux-$arch.zip" \
+        || { rm -rf "$tmp"; err "download di bun non riuscito (rete?)"; return 1; }
+    mkdir -p "$HOME/.bun/bin"
+    python3 - "$tmp/bun.zip" "$HOME/.bun/bin/bun" <<'PYZ' || { rm -rf "$tmp"; return 1; }
+import sys, zipfile, shutil, os
+src, dest = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(src) as z:
+    name = next(n for n in z.namelist() if n.endswith('/bun'))
+    with z.open(name) as f, open(dest, 'wb') as out:
+        shutil.copyfileobj(f, out)
+os.chmod(dest, 0o755)
+PYZ
+    rm -rf "$tmp"
+    echo "  bun installato in $HOME/.bun/bin (aggiungilo al PATH se vuoi usarlo da terminale)"
+}
+
 # ── Componenti utente ─────────────────────────────────────────────────────────
 do_bms-rwc() {
     local src="$REPO/shell/blur-my-rounded-window-corners"
@@ -240,10 +272,13 @@ do_shell-desktop-icons()   { simple_ext shell-desktop-icons   shell-desktop-icon
 do_gnome-spotlight() {
     local dir="$REPO/extensions/gnome-spotlight" uuid="launchpad-search@mateusseiboth.github.io" bun
     if ! bun="$(find_bun)"; then
-        warn "bun non trovato: gnome-spotlight saltata."
-        warn "installa bun (curl -fsSL https://bun.sh/install | bash) e rilancia: ./install.sh --only gnome-spotlight"
-        return 2
+        echo "  bun non trovato: lo installo"
+        install_bun || { warn "gnome-spotlight saltata: senza bun non si compila"; return 2; }
+        bun="$(find_bun)" || { warn "bun installato ma non trovato in ~/.bun/bin"; return 2; }
+        echo "  bun $("$bun" --version)"
     fi
+    # gli script di package.json richiamano "bun" per nome
+    export PATH="$(dirname "$bun"):$PATH"
     command -v msgfmt >/dev/null || warn "msgfmt (gettext) non trovato: la build potrebbe non compilare le traduzioni"
     ( cd "$dir" && "$bun" install --frozen-lockfile >/dev/null ) || { err "bun install fallito (rete?)"; return 1; }
     ( cd "$dir" && "$bun" run build ) || return 1
