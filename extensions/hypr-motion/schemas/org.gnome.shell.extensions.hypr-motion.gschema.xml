@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.hypr-motion"
+          path="/org/gnome/shell/extensions/hypr-motion/">
+    <key name="open-style" type="s">
+      <choices>
+        <choice value="popin"/><choice value="slide"/><choice value="slidefade"/>
+        <choice value="fade"/><choice value="default"/>
+      </choices>
+      <default>'popin'</default>
+      <summary>Open animation style</summary>
+    </key>
+    <key name="close-style" type="s">
+      <choices>
+        <choice value="popin"/><choice value="slide"/><choice value="slidefade"/>
+        <choice value="fade"/><choice value="default"/>
+      </choices>
+      <default>'popin'</default>
+      <summary>Close animation style</summary>
+    </key>
+    <key name="open-duration" type="i">
+      <range min="50" max="2000"/>
+      <default>400</default>
+      <summary>Open duration (ms)</summary>
+    </key>
+    <key name="close-duration" type="i">
+      <range min="50" max="2000"/>
+      <default>250</default>
+      <summary>Close duration (ms)</summary>
+    </key>
+    <key name="open-bezier" type="s">
+      <default>'0.05, 0.9, 0.1, 1.05'</default>
+      <summary>Open bezier curve (x1, y1, x2, y2)</summary>
+    </key>
+    <key name="close-bezier" type="s">
+      <default>'0.4, 0, 0.2, 1'</default>
+      <summary>Close bezier curve (x1, y1, x2, y2)</summary>
+    </key>
+    <key name="popin-percent" type="i">
+      <range min="10" max="100"/>
+      <default>80</default>
+      <summary>Starting scale for popin (%)</summary>
+    </key>
+    <key name="slidefade-percent" type="i">
+      <range min="0" max="100"/>
+      <default>20</default>
+      <summary>Slide distance for slidefade (% of distance to the edge)</summary>
+    </key>
+    <key name="minimize-style" type="s">
+      <choices>
+        <choice value="dock"/><choice value="popin"/><choice value="slide"/>
+        <choice value="slidefade"/><choice value="fade"/><choice value="default"/>
+      </choices>
+      <default>'dock'</default>
+      <summary>Minimize/unminimize animation style</summary>
+    </key>
+    <key name="unminimize-style" type="s">
+      <choices>
+        <choice value="same"/><choice value="dock"/><choice value="popin"/>
+        <choice value="slide"/><choice value="slidefade"/><choice value="fade"/>
+        <choice value="default"/>
+      </choices>
+      <default>'popin'</default>
+      <summary>Unminimize (restore) animation style; 'same' = minimize style reversed</summary>
+    </key>
+    <key name="unminimize-duration" type="i">
+      <range min="50" max="2000"/>
+      <default>400</default>
+      <summary>Unminimize (restore) duration (ms)</summary>
+    </key>
+    <key name="unminimize-bezier" type="s">
+      <default>'0.05, 0.9, 0.1, 1.05'</default>
+      <summary>Unminimize (restore) bezier curve (x1, y1, x2, y2)</summary>
+    </key>
+    <key name="minimize-duration" type="i">
+      <range min="50" max="2000"/>
+      <default>350</default>
+      <summary>Minimize/unminimize duration (ms)</summary>
+    </key>
+    <key name="minimize-bezier" type="s">
+      <default>'0.16, 1, 0.3, 1'</default>
+      <summary>Minimize/unminimize bezier curve (x1, y1, x2, y2)</summary>
+    </key>
+    <key name="maximize-style" type="s">
+      <choices>
+        <choice value="morph"/><choice value="default"/>
+      </choices>
+      <default>'morph'</default>
+      <summary>Maximize/unmaximize/tiling animation style</summary>
+    </key>
+    <key name="maximize-duration" type="i">
+      <range min="50" max="2000"/>
+      <default>350</default>
+      <summary>Maximize/unmaximize duration (ms)</summary>
+    </key>
+    <key name="maximize-bezier" type="s">
+      <default>'0.05, 0.9, 0.1, 1.05'</default>
+      <summary>Maximize/unmaximize bezier curve (x1, y1, x2, y2)</summary>
+    </key>
+    <key name="maximize-fade-percent" type="i">
+      <range min="1" max="100"/>
+      <default>60</default>
+      <summary>Share of the morph (%) over which the old snapshot fades out</summary>
+    </key>
+  </schema>
+</schemalist>
