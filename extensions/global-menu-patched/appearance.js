@@ -213,6 +213,16 @@ export class AppearanceManager {
 		const opacity = s.get_int('popup-opacity');
 		const fontSize = s.get_int('menu-font-size');
 
+		// when blur my shell blurs popups it owns colour, corners and blur,
+		// so it is left alone here (patched by OPR Torino)
+		const bmsRadius = this._bmsPopupMenuRadius();
+		if (bmsRadius !== null) {
+			// the box keeps the inline style blur my shell puts on it, the
+			// font size goes on the boxpointer instead (see _maxHeightStyle)
+			this._styleWells(btn, bmsRadius);
+			return;
+		}
+
 		let style = `border-radius: ${radius}px;`;
 		if (fontSize > 0)
 			style += ` font-size: ${fontSize}pt;`;
@@ -250,13 +260,18 @@ export class AppearanceManager {
 		const workArea = layout.getWorkAreaForMonitor(monitor);
 		const actor = btn.menu.actor;
 		const margins = actor.margin_top + actor.margin_bottom;
-		return `max-height: ${Math.round((workArea.height - margins) / this._scale())}px;`;
+		let style = `max-height: ${Math.round((workArea.height - margins) / this._scale())}px;`;
+		const fontSize = this._settings.get_int('menu-font-size');
+		if (fontSize > 0 && this._bmsPopupMenuRadius() !== null)
+			style += ` font-size: ${fontSize}pt;`;
+		return style;
 	}
 
 	applyBlur(btn) {
 		const s = this._settings;
 		const effects = this._bmsEffects();
-		const wanted = s.get_boolean('blur-popups') && effects !== null;
+		const wanted = s.get_boolean('blur-popups') && effects !== null
+			&& this._bmsPopupMenuRadius() === null;
 
 		if (!wanted) {
 			this._removeBlur(btn);
@@ -363,6 +378,18 @@ export class AppearanceManager {
 				continue;
 			child.menu.actor.set_style(style);
 			this._eachWell(child.menu, style);
+		}
+	}
+
+	// corner radius of blur my shell popup menus, or null when it does not blur them
+	_bmsPopupMenuRadius() {
+		try {
+			const popup = global.blur_my_shell?._settings?.popup;
+			if (!popup?.BLUR)
+				return null;
+			return popup.MENU_CORNER_RADIUS ?? 0;
+		} catch {
+			return null;
 		}
 	}
 
