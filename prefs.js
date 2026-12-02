@@ -1860,6 +1860,23 @@ class OpenbarPrefs {
 
         rowbar += 1;
 
+        // Local patch (OPR): Islands / Trilands border color from the Hypr Paper wallpaper
+        let bWallLbl = new Gtk.Label({
+            label: 'Color from Wallpaper',
+            halign: Gtk.Align.START,
+        });
+        bgrid.attach(bWallLbl, 1, rowbar, 1, 1);
+
+        let bWallSwitch = this.createSwitchWidget('bar-border-wallpaper', 'Islands / Trilands: accent color of the Hypr Paper wallpaper on each monitor (overrides Color)');
+        bgrid.attach(bWallSwitch, 2, rowbar, 1, 1);
+        const syncBColor = () => {
+            borderColorChooser.sensitive = !this._settings.get_boolean('bar-border-wallpaper');
+        };
+        syncBColor();
+        this._settings.connect('changed::bar-border-wallpaper', syncBColor);
+
+        rowbar += 1;
+
         // Add a Border alpha scale
         let bAlphaLbl = new Gtk.Label({
             label: 'Alpha',

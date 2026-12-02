@@ -2127,6 +2127,10 @@ function getStylesheet(obar, Me) {
             ${wmaxColorStyle}
         }
 
+        /* Local patch (OPR): Islands / Trilands border color per monitor from the Hypr Paper wallpaper */
+        ${(bartype == 'Islands' || bartype == 'Trilands') ? HyprPaper.barBorderCss(openbarClass, balpha,
+            borderWMax ? null : `rgba(${bgredwmax},${bggreenwmax},${bgbluewmax},${bgalphaWMax})`) : ''}
+
         #panel${openbarClass}:overview, #panel${openbarClass}:overview .panel-button {
             ${setOverview? '': overviewStyle}
         }

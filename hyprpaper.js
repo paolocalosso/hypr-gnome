@@ -10,6 +10,11 @@
  * done with a style class: each popup menu gets "obar-mon-<index>" (index in
  * Main.layoutManager.monitors) when it opens, and the stylesheet carries one
  * border-color rule per monitor (see menuBorderCss below).
+ *
+ * The same goes for the border of the Islands / Trilands buttons: the three
+ * zone boxes of each panel (the main one and OmniPanel's secondary panels) get
+ * "obar-mon-<index>" (see barBorderCss). The class goes on the boxes and not on
+ * the panel because OmniPanel copies the main panel's classes onto its own.
  */
 
 import Gio from 'gi://Gio';
@@ -20,12 +25,16 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 const UUID = 'hypr-paper@oprtorino.net';
 const SCHEMA = 'org.gnome.shell.extensions.hypr-paper';
 const KEY = 'mb-wallpaper';
+const BAR_KEY = 'bar-border-wallpaper';
 const CLASS_PREFIX = 'obar-mon-';
 
 let obar = null;
 let hpSettings = null;
 let hpChangedId = 0;
 let keyChangedId = 0;
+let barKeyChangedId = 0;
+let uiAddedId = 0;
+let tagId = 0;
 let monitorsChangedId = 0;
 let reloadId = 0;
 let origOpen = null;
@@ -83,12 +92,76 @@ function closeHyprPaper() {
     colors = {};
 }
 
-function enabled() {
+function enabled(key = KEY) {
     try {
-        return obar?._settings?.get_boolean(KEY) ?? false;
+        return obar?._settings?.get_boolean(key) ?? false;
     } catch (_) {
         return false;
     }
+}
+
+const anyEnabled = () => enabled(KEY) || enabled(BAR_KEY);
+
+function setMonitorClass(actor, index) {
+    if (!actor?.get_style_class_name)
+        return;
+    const wanted = `${CLASS_PREFIX}${index}`;
+    const classes = (actor.get_style_class_name() ?? '').split(/\s+/);
+    for (const c of classes) {
+        if (c.startsWith(CLASS_PREFIX) && c !== wanted)
+            actor.remove_style_class_name(c);
+    }
+    if (!classes.includes(wanted))
+        actor.add_style_class_name(wanted);
+}
+
+// The main panel plus OmniPanel's secondary panels (each in its own #panelBox)
+function allPanels() {
+    const layout = Main.layoutManager;
+    const panels = [Main.panel];
+    for (const child of layout.uiGroup.get_children()) {
+        if (child === layout.panelBox || child.name !== 'panelBox')
+            continue;
+        const panel = child.get_first_child?.();
+        if (panel?._leftBox && !panels.includes(panel))
+            panels.push(panel);
+    }
+    return panels;
+}
+
+function tagPanels() {
+    const layout = Main.layoutManager;
+    for (const panel of allPanels()) {
+        let index = Number.isInteger(panel._monitorIndex) ? panel._monitorIndex : -1;
+        if (index < 0) {
+            try {
+                index = layout.findIndexForActor(panel);
+            } catch (_) {
+                index = -1;
+            }
+        }
+        if (index < 0)
+            index = layout.primaryIndex;
+        for (const box of [panel._leftBox, panel._centerBox, panel._rightBox])
+            setMonitorClass(box, index);
+    }
+}
+
+// OmniPanel builds its panels after us and again when the monitors change
+function scheduleTag(delay = 500) {
+    if (tagId)
+        GLib.source_remove(tagId);
+    tagId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+        tagId = 0;
+        if (enabled(BAR_KEY)) {
+            try {
+                tagPanels();
+            } catch (e) {
+                console.log(`[openbar] panel monitor class: ${e}`);
+            }
+        }
+        return GLib.SOURCE_REMOVE;
+    });
 }
 
 // Regenerate the stylesheet, once for a burst of changes
@@ -120,17 +193,7 @@ function monitorIndexFor(menu) {
 }
 
 function tagMenu(menu) {
-    const box = menu?.box;
-    if (!box?.get_style_class_name)
-        return;
-    const wanted = `${CLASS_PREFIX}${monitorIndexFor(menu)}`;
-    const classes = (box.get_style_class_name() ?? '').split(/\s+/);
-    for (const c of classes) {
-        if (c.startsWith(CLASS_PREFIX) && c !== wanted)
-            box.remove_style_class_name(c);
-    }
-    if (!classes.includes(wanted))
-        box.add_style_class_name(wanted);
+    setMonitorClass(menu?.box, monitorIndexFor(menu));
 }
 
 /** Start following Hypr Paper; obar is the Open Bar extension object. */
@@ -143,10 +206,22 @@ export function init(ext) {
             openHyprPaper();
         scheduleReload();
     });
+    barKeyChangedId = obar._settings.connect(`changed::${BAR_KEY}`, () => {
+        if (enabled(BAR_KEY))
+            openHyprPaper();
+        scheduleTag(0);
+        scheduleReload();
+    });
     monitorsChangedId = Main.layoutManager.connect('monitors-changed', () => {
-        if (enabled())
+        scheduleTag(1000);
+        if (anyEnabled())
             scheduleReload();
     });
+    uiAddedId = Main.layoutManager.uiGroup.connect(obar.addedSignal ?? 'child-added', (_group, child) => {
+        if (child?.name === 'panelBox')
+            scheduleTag();
+    });
+    scheduleTag(0);
 
     origOpen = PopupMenu.PopupMenu.prototype.open;
     PopupMenu.PopupMenu.prototype.open = function (...args) {
@@ -170,6 +245,15 @@ export function dispose() {
     if (keyChangedId && obar?._settings)
         obar._settings.disconnect(keyChangedId);
     keyChangedId = 0;
+    if (barKeyChangedId && obar?._settings)
+        obar._settings.disconnect(barKeyChangedId);
+    barKeyChangedId = 0;
+    if (uiAddedId)
+        Main.layoutManager.uiGroup.disconnect(uiAddedId);
+    uiAddedId = 0;
+    if (tagId)
+        GLib.source_remove(tagId);
+    tagId = 0;
     if (monitorsChangedId)
         Main.layoutManager.disconnect(monitorsChangedId);
     monitorsChangedId = 0;
@@ -216,6 +300,38 @@ export function menuBorderCss(openmenuClass, alpha) {
                 border-color: rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha}) !important; /* menu border from the wallpaper (local patch OPR) */
             }
         `;
+    });
+    return css;
+}
+
+/**
+ * One border-color rule per monitor for the Islands / Trilands buttons, or ''
+ * when the option is off or Hypr Paper has no colors. Placed before the hover
+ * rules, which keep their own border color; with Window-Max Bar the border
+ * keeps its own color too.
+ *
+ * @param {string} openbarClass - '.openbar'
+ * @param {number} alpha - border opacity (Bar Border alpha)
+ * @param {string|null} wmaxBorder - border color with a maximized window, or
+ *     null when Window-Max Bar keeps the normal border
+ */
+export function barBorderCss(openbarClass, alpha, wmaxBorder) {
+    if (!enabled(BAR_KEY) || !openHyprPaper())
+        return '';
+    let css = '';
+    Main.layoutManager.monitors.forEach((_m, i) => {
+        const rgb = colorForMonitor(i);
+        if (!rgb)
+            return;
+        css += `
+        #panel${openbarClass} .${CLASS_PREFIX}${i} .panel-button {
+            border-color: rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha}) !important; /* bar border from the wallpaper (local patch OPR) */
+        }`;
+        if (wmaxBorder)
+            css += `
+        #panel${openbarClass}:windowmax .${CLASS_PREFIX}${i} .panel-button {
+            border-color: ${wmaxBorder} !important;
+        }`;
     });
     return css;
 }

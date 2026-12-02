@@ -364,6 +364,12 @@
       <summary>Menu border width</summary>
       <description>Width in px of the border of popup menus.</description>
     </key>
+    <!-- Local patch (OPR): Islands / Trilands border color from the Hypr Paper wallpaper -->
+    <key type="b" name="bar-border-wallpaper">
+      <default>false</default>
+      <summary>Bar border color from the wallpaper</summary>
+      <description>Color the border of the Islands / Trilands buttons with the accent color of the Hypr Paper wallpaper on their monitor.</description>
+    </key>
     <!-- Local patch (OPR): menu border color from the Hypr Paper wallpaper -->
     <key type="b" name="mb-wallpaper">
       <default>false</default>

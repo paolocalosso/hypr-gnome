@@ -23,6 +23,7 @@ details.
 5. **Metadata** — shell versions 50 and 51 declared; version 99, so
    extensions.gnome.org never offers an "update" over these patches.
 6. **Menu border from the wallpaper** — see below.
+7. **Islands / Trilands border from the wallpaper** — see below.
 
 ## Trilands zones radius
 
@@ -59,6 +60,14 @@ menu a class `obar-mon-<n>` when it opens (n = index in
 rule per monitor. The colours are read from Hypr Paper's `monitor-colors`
 key, through its schema in its own folder; without Hypr Paper, or with the
 switch off, the border keeps Border Color.
+
+In **Bar Border**, **Color from Wallpaper** does the same for the border of
+the Islands / Trilands buttons, on every panel (OmniPanel's too). Here the
+class goes on the three zone boxes of each panel (`#panelLeft`,
+`#panelCenter`, `#panelRight`), not on the panel, because OmniPanel copies
+the main panel's classes onto its secondary panels. The hover border (Islands)
+and the Window-Max Bar border keep their own colours; the neon glow keeps the
+bar's Border Color.
 
 ## Install
 
