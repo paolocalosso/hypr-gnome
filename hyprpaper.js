@@ -8,7 +8,9 @@
  *
  * Open Bar writes one stylesheet for every menu, so the per-monitor color is
  * done with a style class: each popup menu gets "obar-mon-<index>" (index in
- * Main.layoutManager.monitors) when it opens, and the stylesheet carries one
+ * Main.layoutManager.monitors) when it opens (hooked on BoxPointer.open, since
+ * Menu Switch Animation replaces menu.open on each panel menu with a wrapper
+ * around the original method, which would skip a hook on PopupMenu.open), and the stylesheet carries one
  * border-color rule per monitor (see menuBorderCss below).
  *
  * The same goes for the border of the Islands / Trilands buttons: the three
@@ -20,7 +22,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 
 const UUID = 'hypr-paper@oprtorino.net';
 const SCHEMA = 'org.gnome.shell.extensions.hypr-paper';
@@ -175,10 +177,10 @@ function scheduleReload() {
     });
 }
 
-function monitorIndexFor(menu) {
+function monitorIndexFor(boxPointer) {
     const layout = Main.layoutManager;
     let index = -1;
-    for (const actor of [menu.sourceActor, menu.actor]) {
+    for (const actor of [boxPointer._sourceActor, boxPointer]) {
         if (!actor)
             continue;
         try {
@@ -192,8 +194,11 @@ function monitorIndexFor(menu) {
     return index >= 0 ? index : layout.primaryIndex;
 }
 
-function tagMenu(menu) {
-    setMonitorClass(menu?.box, monitorIndexFor(menu));
+// The BoxPointer of a popup menu holds the menu's .popup-menu-content box
+function tagMenu(boxPointer) {
+    const content = boxPointer?.bin?.get_child?.();
+    if (content?.has_style_class_name?.('popup-menu-content'))
+        setMonitorClass(content, monitorIndexFor(boxPointer));
 }
 
 /** Start following Hypr Paper; obar is the Open Bar extension object. */
@@ -223,8 +228,8 @@ export function init(ext) {
     });
     scheduleTag(0);
 
-    origOpen = PopupMenu.PopupMenu.prototype.open;
-    PopupMenu.PopupMenu.prototype.open = function (...args) {
+    origOpen = BoxPointer.BoxPointer.prototype.open;
+    BoxPointer.BoxPointer.prototype.open = function (...args) {
         if (enabled()) {
             try {
                 tagMenu(this);
@@ -239,7 +244,7 @@ export function init(ext) {
 /** Stop following Hypr Paper and undo the injection. */
 export function dispose() {
     if (origOpen) {
-        PopupMenu.PopupMenu.prototype.open = origOpen;
+        BoxPointer.BoxPointer.prototype.open = origOpen;
         origOpen = null;
     }
     if (keyChangedId && obar?._settings)
