@@ -74,6 +74,10 @@
       <default>'{}'</default>
       <summary>Colore d'accento dello sfondo di ogni monitor (JSON), letto da Rounded Window Corners</summary>
     </key>
+    <key name="monitor-palettes" type="s">
+      <default>'{}'</default>
+      <summary>Palette (fino a 8 colori) dello sfondo di ogni monitor (JSON), letta da tabby-hypr-palette</summary>
+    </key>
     <key name="monitor-wallpapers" type="s">
       <default>'{}'</default>
       <summary>Mappa monitor → immagine (JSON)</summary>

@@ -220,9 +220,11 @@ class WallpaperBackend {
     }
 
     // Colore d'accento dello sfondo di ogni monitor, in "monitor-colors"
-    // ({"<monKey>": [r,g,b], "idx:<i>": [r,g,b]}): Rounded Window Corners lo
-    // usa per il bordo delle finestre. Calcolato dall'helper, fuori dal
-    // compositor, e tenuto in cache per immagine.
+    // ({"<monKey>": [r,g,b], "idx:<i>": [r,g,b]}): Rounded Window Corners,
+    // Open Bar e Launchpad Search lo usano per i bordi. E la palette (fino a 8
+    // colori) in "monitor-palettes", stesse chiavi, per tabby-hypr-palette.
+    // Calcolati dall'helper, fuori dal compositor, e tenuti in cache per
+    // immagine (le voci vecchie, solo accento, vengono ricalcolate).
     async updateColors() {
         const mons = sortedMonitors();
         const paths = mons.map((m, i) => this.currentFor(m, i));
@@ -240,27 +242,31 @@ class WallpaperBackend {
                 return p;
             }
         };
-        const missing = [...new Set(paths.filter(p => p && !cache[keyOf(p)]))];
+        const complete = e => e && !Array.isArray(e) && Array.isArray(e.palette);
+        const missing = [...new Set(paths.filter(p => p && !complete(cache[keyOf(p)])))];
         if (missing.length) {
             const stdout = await this._run({mode: 'colors', items: missing.map(src => ({src}))});
             const found = JSON.parse(stdout.trim().split('\n').pop() || '{}');
-            for (const [src, rgb] of Object.entries(found)) {
-                if (rgb)
-                    cache[keyOf(src)] = rgb;
+            for (const [src, entry] of Object.entries(found)) {
+                if (entry?.accent)
+                    cache[keyOf(src)] = entry;
             }
             GLib.file_set_contents(cacheFile, JSON.stringify(cache));
         }
-        const out = {};
+        const out = {}, palettes = {};
         mons.forEach((m, i) => {
-            const rgb = paths[i] ? cache[keyOf(paths[i])] : null;
-            if (rgb) {
-                out[monKey(m)] = rgb;
-                out[`idx:${i}`] = rgb;
-            }
+            const entry = paths[i] ? cache[keyOf(paths[i])] : null;
+            if (!complete(entry))
+                return;
+            out[monKey(m)] = out[`idx:${i}`] = entry.accent;
+            palettes[monKey(m)] = palettes[`idx:${i}`] = entry.palette;
         });
         const json = JSON.stringify(out);
         if (this._settings.get_string('monitor-colors') !== json)
             this._settings.set_string('monitor-colors', json);
+        const pjson = JSON.stringify(palettes);
+        if (this._settings.get_string('monitor-palettes') !== pjson)
+            this._settings.set_string('monitor-palettes', pjson);
     }
 
     async _applyBackground() {
