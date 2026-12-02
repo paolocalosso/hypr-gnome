@@ -1,0 +1,445 @@
+// omnipanel/layout_definitions.js
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
+import Shell from 'gi://Shell';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { DEFAULT_APP_DICTIONARY, DEFAULT_CATEGORY_MAP } from './defaults.js';
+import { getMaximizeFlags, maximizeWindow, unmaximizeWindow } from './meta_compat.js';
+
+export const Sections = {
+    LEFT_HALF: 'left_half',
+    RIGHT_HALF: 'right_half',
+    TOP_HALF: 'top_half',
+    BOTTOM_HALF: 'bottom_half',
+    MAXIMIZED: 'maximized',
+    CENTER_THIRD: 'center_third',
+    LEFT_THIRD: 'left_third',
+    RIGHT_THIRD: 'right_third',
+    TOP_LEFT_QUAD: 'top_left_quad',
+    TOP_RIGHT_QUAD: 'top_right_quad',
+    BOTTOM_LEFT_QUAD: 'bottom_left_quad',
+    BOTTOM_RIGHT_QUAD: 'bottom_right_quad'
+};
+
+export function isWindowIgnored(window, settings) {
+    if (!window || !settings) return false;
+    try {
+        let wmClass = (window.get_wm_class() || '').toLowerCase();
+        let winTitle = (window.get_title() || '').toLowerCase();
+        
+        if (wmClass.includes('ding') || winTitle.includes('desktop icons')) return true;
+
+        try {
+            let wType = window.get_window_type();
+            if (wType === Meta.WindowType.DESKTOP || wType === Meta.WindowType.DOCK) return true;
+        } catch {}
+
+        let appName = '';
+        
+        try {
+            let tracker = Shell.WindowTracker.get_default();
+            let app = tracker.get_window_app(window);
+            if (app && typeof app.get_name === 'function') {
+                appName = (app.get_name() || '').toLowerCase();
+            }
+        } catch {}
+        
+        let ignoreList = settings.get_strv('ignore-wm-classes') || [];
+        
+        return ignoreList.some(cls => {
+            let term = cls.trim().toLowerCase();
+            if (term.length < 2) return false;
+            return wmClass.includes(term) || winTitle.includes(term) || appName.includes(term);
+        });
+    } catch {
+        return false;
+    }
+}
+
+export function isWindowValid(window) {
+    if (!window) return false;
+    if (window._omnipanel_is_dead === true) return false;
+    try {
+        if (typeof window.is_disposed === 'function' && window.is_disposed()) return false;
+        let actor = window.get_compositor_private();
+        if (!actor) return false;
+        if (typeof actor.is_destroyed === 'function' && actor.is_destroyed()) return false;
+    } catch { return false; }
+    return true;
+}
+
+export function hexToRgba(hex, alpha) {
+    let r = 46, g = 204, b = 113;
+    
+    if (hex && hex.startsWith('#')) {
+        hex = hex.replace('#', '');
+        if (hex.length === 3) {
+            r = parseInt(hex.substring(0, 1).repeat(2), 16);
+            g = parseInt(hex.substring(1, 2).repeat(2), 16);
+            b = parseInt(hex.substring(2, 3).repeat(2), 16);
+        } else if (hex.length === 6) {
+            r = parseInt(hex.substring(0, 2), 16);
+            g = parseInt(hex.substring(2, 4), 16);
+            b = parseInt(hex.substring(4, 6), 16);
+        }
+    } else if (hex && hex.startsWith('rgb')) {
+        return hex; 
+    }
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function getLayoutColors(manager) {
+    let base = 'rgba(46, 204, 113, 1.0)';
+    if (manager && manager.activeLayoutName) {
+        let layouts = {};
+        try { layouts = JSON.parse(manager.settings.get_string('named-layouts') || '{}'); } catch {}
+        if (layouts[manager.activeLayoutName] && layouts[manager.activeLayoutName].color) {
+            base = layouts[manager.activeLayoutName].color;
+        }
+    }
+    
+    let rgbMatch = base.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+    if (rgbMatch) {
+        let rgb = `${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}`;
+        return {
+            border: `rgba(${rgb}, 1.0)`,
+            fillNormal: `transparent`,
+            fillActive: `transparent`
+        };
+    }
+    return { border: '#2ecc71', fillNormal: 'transparent', fillActive: 'transparent' };
+}
+
+export function calculateTitleSimilarity(t1, t2) {
+    if (!t1 || !t2) return 0;
+    let w1 = t1.toLowerCase().split(/[\s\-_|/]+/);
+    let w2 = t2.toLowerCase().split(/[\s\-_|/]+/);
+    let score = 0;
+    for (let w of w1) {
+        if (w.length > 2 && w2.includes(w)) score++;
+    }
+    return score;
+}
+
+export function fuzzyMatchAppToZone(wmClass, windowTitle, categories, zoneNames, appDictionary = DEFAULT_APP_DICTIONARY, fdCategoryMap = DEFAULT_CATEGORY_MAP) {
+    if (!zoneNames || zoneNames.length === 0) return null;
+    if (!appDictionary || !Array.isArray(appDictionary)) appDictionary = DEFAULT_APP_DICTIONARY;
+    if (!fdCategoryMap || !Array.isArray(fdCategoryMap)) fdCategoryMap = DEFAULT_CATEGORY_MAP;
+    
+    wmClass = (wmClass || '').toLowerCase();
+    windowTitle = (windowTitle || '').toLowerCase();
+    categories = (categories || '').toLowerCase();
+    
+    let termDict = appDictionary.find(d => d.zoneKeys.includes('term') || d.zoneKeys.includes('console') || d.zoneKeys.includes('cli'));
+    const termKeywords = termDict ? termDict.keywords : ['term', 'console', 'alacritty', 'kitty', 'wezterm', 'pty', 'bash', 'zsh', 'fish', 'tmux', 'powershell', 'cmd'];
+    
+    let isExplicitTerminal = termKeywords.some(kw => 
+        windowTitle === kw || 
+        windowTitle.startsWith(`${kw} `) || 
+        windowTitle.endsWith(` - ${kw}`) || 
+        windowTitle.includes(` ${kw} `) ||
+        windowTitle.includes(`[${kw}]`)
+    );
+    
+    if (isExplicitTerminal) {
+        let termZone = zoneNames.find(zn => zn.toLowerCase().includes('term') || zn.toLowerCase().includes('cli') || zn.toLowerCase().includes('console'));
+        if (termZone) return { zone: termZone, isExplicit: true };
+    }
+    for (let zone of zoneNames) {
+        let z = zone.toLowerCase();
+        for (let dict of appDictionary) {
+            if (dict.zoneKeys.some(zk => z.includes(zk))) {
+                if (dict.keywords.some(kw => wmClass.includes(kw))) {
+                    return { zone: zone, isExplicit: false };
+                }
+            }
+        }
+    }
+    if (categories) {
+        for (let c of fdCategoryMap) {
+            if (categories.includes(c.cat)) {
+                for (let zone of zoneNames) {
+                    let z = zone.toLowerCase();
+                    if (c.hints.some(hint => z.includes(hint))) {
+                        return { zone: zone, isExplicit: false };
+                    }
+                }
+            }
+        }
+    }
+    for (let zone of zoneNames) {
+        let z = zone.toLowerCase();
+        if (z.length > 2 && (wmClass.includes(z) || z.includes(wmClass))) {
+            return { zone: zone, isExplicit: false };
+        }
+    }
+    for (let zone of zoneNames) {
+        let z = zone.toLowerCase();
+        if (z.length > 3 && windowTitle.includes(z)) {
+            if (windowTitle.startsWith(z) || windowTitle.includes(` ${z}`) || windowTitle.includes(`-${z}`) || windowTitle.includes(`[${z}]`)) {
+                return { zone: zone, isExplicit: false };
+            }
+        }
+    }
+    return null;
+}
+
+export function getSectionRect(monitorIndex, section, customSections = {}) {
+    let mCount = Main.layoutManager.monitors.length;
+    if (mCount === 0) return null;
+    let rect = new Mtk.Rectangle();
+    
+    if (customSections[section] && customSections[section].rw !== undefined) {
+        let cs = customSections[section];
+        
+        let actualMonitorIndex = cs.monitorIndex !== undefined ? cs.monitorIndex : monitorIndex;
+        let safeMonitorIndex = Math.max(0, Math.min(actualMonitorIndex, mCount - 1));
+        let monitor = Main.layoutManager.monitors[safeMonitorIndex];
+        
+        if (!monitor) return null;
+        let panelHeight = Main.panel.height;
+        let workAreaY = monitor.y + panelHeight;
+        let workAreaHeight = monitor.height - panelHeight;
+        
+        let crx = Number.isFinite(Number(cs.rx)) ? Number(cs.rx) : 0;
+        let cry = Number.isFinite(Number(cs.ry)) ? Number(cs.ry) : 0;
+        let crw = Number.isFinite(Number(cs.rw)) ? Math.max(0.05, Number(cs.rw)) : 0.2;
+        let crh = Number.isFinite(Number(cs.rh)) ? Math.max(0.05, Number(cs.rh)) : 0.2;
+        
+        rect.x = monitor.x + Math.round(monitor.width * crx);
+        rect.y = workAreaY + Math.round(workAreaHeight * cry);
+        rect.width = Math.max(50, Math.round(monitor.width * crw));
+        rect.height = Math.max(50, Math.round(workAreaHeight * crh));
+    } else {
+        let safeMonitorIndex = Math.max(0, Math.min(monitorIndex, mCount - 1));
+        let monitor = Main.layoutManager.monitors[safeMonitorIndex];
+        
+        if (!monitor) return null;
+        let panelHeight = Main.panel.height;
+        let workAreaY = monitor.y + panelHeight;
+        let workAreaHeight = monitor.height - panelHeight;
+        
+        switch (section) {
+            case Sections.MAXIMIZED:
+                rect.x = monitor.x;
+                rect.y = workAreaY;
+                rect.width = monitor.width;
+                rect.height = workAreaHeight;
+                break;
+            case Sections.LEFT_HALF:
+                rect.x = monitor.x;
+                rect.y = workAreaY;
+                rect.width = Math.floor(monitor.width / 2);
+                rect.height = workAreaHeight;
+                break;
+            case Sections.RIGHT_HALF:
+                rect.x = monitor.x + Math.floor(monitor.width / 2);
+                rect.y = workAreaY;
+                rect.width = Math.ceil(monitor.width / 2);
+                rect.height = workAreaHeight;
+                break;
+            case Sections.TOP_HALF:
+                rect.x = monitor.x;
+                rect.y = workAreaY;
+                rect.width = monitor.width;
+                rect.height = Math.floor(workAreaHeight / 2);
+                break;
+            case Sections.BOTTOM_HALF:
+                rect.x = monitor.x;
+                rect.y = workAreaY + Math.floor(workAreaHeight / 2);
+                rect.width = monitor.width;
+                rect.height = Math.ceil(workAreaHeight / 2);
+                break;
+            case Sections.CENTER_THIRD:
+                rect.x = monitor.x + Math.floor(monitor.width / 3);
+                rect.y = workAreaY;
+                rect.width = Math.floor(monitor.width / 3);
+                rect.height = workAreaHeight;
+                break;
+            case Sections.LEFT_THIRD:
+                rect.x = monitor.x;
+                rect.y = workAreaY;
+                rect.width = Math.floor(monitor.width / 3);
+                rect.height = workAreaHeight;
+                break;
+            case Sections.RIGHT_THIRD:
+                rect.x = monitor.x + Math.floor((monitor.width / 3) * 2);
+                rect.y = workAreaY;
+                rect.width = monitor.width - rect.x;
+                rect.height = workAreaHeight;
+                break;
+            case Sections.TOP_LEFT_QUAD:
+                rect.x = monitor.x;
+                rect.y = workAreaY;
+                rect.width = Math.floor(monitor.width / 2);
+                rect.height = Math.floor(workAreaHeight / 2);
+                break;
+            case Sections.TOP_RIGHT_QUAD:
+                rect.x = monitor.x + Math.floor(monitor.width / 2);
+                rect.y = workAreaY;
+                rect.width = Math.ceil(monitor.width / 2);
+                rect.height = Math.floor(workAreaHeight / 2);
+                break;
+            case Sections.BOTTOM_LEFT_QUAD:
+                rect.x = monitor.x;
+                rect.y = workAreaY + Math.floor(workAreaHeight / 2);
+                rect.width = Math.floor(monitor.width / 2);
+                rect.height = Math.ceil(workAreaHeight / 2);
+                break;
+            case Sections.BOTTOM_RIGHT_QUAD:
+                rect.x = monitor.x + Math.floor(monitor.width / 2);
+                rect.y = workAreaY + Math.floor(workAreaHeight / 2);
+                rect.width = Math.ceil(monitor.width / 2);
+                rect.height = Math.ceil(workAreaHeight / 2);
+                break;
+            default:
+                return null;
+        }
+    }
+    if (rect && rect.width > 0 && rect.height > 0) {
+        rect.width = Math.max(50, rect.width);
+        rect.height = Math.max(50, rect.height);
+        return rect;
+    }
+    return null;
+}
+
+export function identifySection(windowRect, monitorIndex, customSections = {}) {
+    let bestMatch = null;
+    let minDifference = Infinity;
+    let allSections = [...Object.values(Sections), ...Object.keys(customSections)];
+    
+    for (const section of allSections) {
+        let sectionRect = getSectionRect(monitorIndex, section, customSections);
+        if (!sectionRect) continue;
+        
+        let diff = Math.abs(windowRect.x - sectionRect.x) + 
+                   Math.abs(windowRect.y - sectionRect.y) + 
+                   Math.abs(windowRect.width - sectionRect.width) + 
+                   Math.abs(windowRect.height - sectionRect.height);
+                   
+        if (diff < 400 && diff < minDifference) {
+            minDifference = diff;
+            bestMatch = section;
+        }
+    }
+    return bestMatch;
+}
+
+export function clearPendingTransforms() {
+    _waylandQueue.length = 0;
+}
+
+// ----------------------------------------------------------------------------
+// THE GLOBAL WAYLAND EXECUTION QUEUE
+// ----------------------------------------------------------------------------
+const _waylandQueue = [];
+let _waylandQueueRunning = false;
+
+function _processWaylandQueue() {
+    if (_waylandQueue.length === 0) {
+        _waylandQueueRunning = false;
+        return;
+    }
+    
+    _waylandQueueRunning = true;
+    let task = _waylandQueue.shift();
+    
+    if (task.window && !task.window._omnipanel_is_dead) {
+        try {
+            let isAlreadyMax = getMaximizeFlags(task.window) === Meta.MaximizeFlags.BOTH || getMaximizeFlags(task.window) === 3 || getMaximizeFlags(task.window) === true;
+            
+            if (task.isMax) {
+                if (task.logger) task.logger(`[WaylandQueue] Maximizing [${task.title}]`);
+                if (!isAlreadyMax) maximizeWindow(task.window);
+            } else {
+                if (task.logger) task.logger(`[WaylandQueue] Applying spanning geometry on [${task.title}] -> [X:${task.x} Y:${task.y} W:${task.w} H:${task.h}]`);
+                
+                if (isAlreadyMax || getMaximizeFlags(task.window) > 0) {
+                    unmaximizeWindow(task.window);
+                }
+                
+                // CRITICAL FIX: user_op must be FALSE to force Wayland clients to accept the compositor's dimensions.
+                task.window.move_resize_frame(false, task.x, task.y, task.w, task.h);
+                
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+                    if (task.window && !task.window._omnipanel_is_dead) {
+                        if (getMaximizeFlags(task.window) > 0) unmaximizeWindow(task.window);
+                        task.window.move_resize_frame(false, task.x, task.y, task.w, task.h);
+                    }
+                    return GLib.SOURCE_REMOVE;
+                });
+
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+                    if (task.window && !task.window._omnipanel_is_dead) {
+                        if (getMaximizeFlags(task.window) > 0) unmaximizeWindow(task.window);
+                        task.window.move_resize_frame(false, task.x, task.y, task.w, task.h);
+                    }
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+        } catch (err) {
+            if (task.logger) task.logger(`[WaylandQueue Error] ${err}`);
+        }
+    }
+    
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+        _processWaylandQueue();
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
+export function applyWindowTransform(window, targetMonitorIndex, targetRect, isMaximized = false, logger = null) {
+    if (!window) return;
+    
+    let winTitle = 'unknown';
+    let winId = 'unknown';
+    try { 
+        winTitle = window.get_title() || 'unknown'; 
+        winId = window.get_id ? window.get_id() : Math.random().toString();
+    } catch {}
+
+    if (window._omnipanel_is_dead) return;
+
+    let targetX = Number.isFinite(Number(targetRect.x)) ? targetRect.x : 0;
+    let targetY = Number.isFinite(Number(targetRect.y)) ? targetRect.y : 0;
+    let targetW = Number.isFinite(Number(targetRect.width)) ? targetRect.width : 400;
+    let targetH = Number.isFinite(Number(targetRect.height)) ? targetRect.height : 300;
+
+    let minW = 50, minH = 50;
+    try {
+        if (typeof window.get_min_size === 'function') {
+            let minSize = window.get_min_size();
+            if (Array.isArray(minSize) && minSize.length >= 2) {
+                if (minSize[0] > 0) minW = Math.max(minW, minSize[0]);
+                if (minSize[1] > 0) minH = Math.max(minH, minSize[1]);
+            }
+        }
+    } catch {}
+
+    let safeW = Math.max(minW, Math.round(targetW));
+    let safeH = Math.max(minH, Math.round(targetH));
+    let safeX = Math.round(targetX);
+    let safeY = Math.round(targetY);
+
+    let existingIdx = _waylandQueue.findIndex(t => t.id === winId);
+    if (existingIdx !== -1) {
+        _waylandQueue.splice(existingIdx, 1);
+    }
+
+    if (logger) logger(`[applyWindowTransform] Queued programmatic resize on [${winTitle}] -> [X:${safeX} Y:${safeY} W:${safeW} H:${safeH}]`);
+
+    _waylandQueue.push({
+        id: winId,
+        window: window,
+        x: safeX, y: safeY, w: safeW, h: safeH,
+        isMax: isMaximized,
+        title: winTitle,
+        logger: logger
+    });
+
+    if (!_waylandQueueRunning) {
+        _processWaylandQueue();
+    }
+}
