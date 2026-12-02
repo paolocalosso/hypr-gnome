@@ -240,19 +240,29 @@ function pointerMonitor() {
     if (!pointerEvents.includes(type))
         return -1;
     const [x, y] = global.get_pointer();
+    return monitorAt(x, y);
+}
+
+function monitorAt(x, y) {
     return Main.layoutManager.monitors.findIndex(m =>
         x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
 }
 
-// Opened by a click, the menu is on the pointer's monitor. The source actor
-// is not reliable then: menus that open where you click (Shell Desktop
-// Icons) move a small anchor actor there just before opening, and its
-// allocation, which findIndexForActor reads, is still the old place until
-// the next layout, so the first click on another monitor took the colour of
-// the previous one. Opened from the keyboard, the source actor decides.
+// Menus that open where you click (Shell Desktop Icons, the background menu)
+// hang on Main.layoutManager.dummyCursor, moved there just before opening.
+// Its allocation, which findIndexForActor reads, is still the old place
+// until the next layout, so the first menu on another monitor took the
+// previous monitor's colour: its requested position (x, y) is already
+// right. Otherwise, opened by a click, the menu is on the pointer's monitor;
+// from the keyboard, the source actor decides.
 function monitorIndexFor(boxPointer) {
     const layout = Main.layoutManager;
-    let index = pointerMonitor();
+    const src = boxPointer._sourceActor;
+    let index = -1;
+    if (src && src === layout.dummyCursor)
+        index = monitorAt(src.x, src.y);
+    if (index < 0)
+        index = pointerMonitor();
     if (index >= 0)
         return index;
     for (const actor of [boxPointer._sourceActor, boxPointer]) {
