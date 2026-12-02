@@ -762,7 +762,7 @@ export default class Openbar extends Extension {
         'tri-radius-custom', 'tri-radius-left-tl', 'tri-radius-left-tr', 'tri-radius-left-br', 'tri-radius-left-bl', 'tri-radius-center-tl', 'tri-radius-center-tr', 'tri-radius-center-br', 'tri-radius-center-bl', 'tri-radius-right-tl', 'tri-radius-right-tr', 'tri-radius-right-br', 'tri-radius-right-bl'];
         let keys = [...barKeys, ...menuKeys, 'autotheme-dark', 'autotheme-light', 'autotheme-refresh', 'accent-override', 'accent-color', 'apply-menu-shell',
         'dashdock-style', 'dbgcolor', 'dbgalpha', 'dborder', 'dshadow',
-        'mb-wallpaper', 'bar-border-wallpaper']; // Local patch (OPR): handled in hyprpaper.js
+        'mb-wallpaper', 'bar-border-wallpaper', 'dash-border-wallpaper']; // Local patch (OPR): handled in hyprpaper.js
         if(keys.includes(key)) {
             return;
         }

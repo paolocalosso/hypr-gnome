@@ -24,6 +24,7 @@ details.
    extensions.gnome.org never offers an "update" over these patches.
 6. **Menu border from the wallpaper** — see below.
 7. **Islands / Trilands border from the wallpaper** — see below.
+8. **Dash / Dock border from the wallpaper** — see below.
 
 ## Trilands zones radius
 
@@ -61,6 +62,12 @@ rule per monitor. The colours are read from Hypr Paper's `monitor-colors`
 key, through its schema in its own folder; without Hypr Paper, or with the
 switch off, the border keeps Border Color.
 
+The same switch covers the shell's modal dialogs (log out, power off,
+authentication…), which Open Bar paints with the menu border: their
+`.modal-dialog` box gets the class of the monitor it opens on. Only the colour
+changes; the width is whatever Open Bar's Gnome Shell styles or the theme give
+them.
+
 In **Bar Border**, **Color from Wallpaper** does the same for the border of
 the Islands / Trilands buttons, on every panel (OmniPanel's too). Here the
 class goes on the three zone boxes of each panel (`#panelLeft`,
@@ -68,6 +75,13 @@ class goes on the three zone boxes of each panel (`#panelLeft`,
 the main panel's classes onto its secondary panels. The hover border (Islands)
 and the Window-Max Bar border keep their own colours; the neon glow keeps the
 bar's Border Color.
+
+In **Dash / Dock**, **Border from Wallpaper** does it for the border (and the
+separator) of the dash and of each Dash to Dock dock, with the opacity of the
+chosen style (Menu: Border Alpha of the menus; Bar / Custom: the bar's). It
+needs a style other than Default and Enable Border on. The class goes on the
+`#dash` of each dock (`#dashtodockContainer`, one per monitor) and of the
+overview.
 
 ## Install
 
