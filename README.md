@@ -96,12 +96,11 @@ git merge -s subtree -Xsubtree=extensions/<nome> FETCH_HEAD
 
 ### Global Menu patchata
 
-La patch di Global Menu sta solo sull'IdeaPad: qui c'è la 1.1.4 originale.
-Sull'IdeaPad:
+La patch (menù lasciati a Blur My Shell quando sfoca i popup) è in
+`extensions/global-menu-patched/appearance.js`. Sui PC dove Global Menu era
+stata copiata a mano da pCloud la prima installazione va forzata, perché la
+copia installata dice version 5:
 
 ```bash
-cd extensions/global-menu-patched
-./pull-installed.sh
-git checkout -- metadata.json   # tiene la version 99
-git commit -am "Global Menu: patch dell'IdeaPad"
+./install.sh --only global-menu --force
 ```
