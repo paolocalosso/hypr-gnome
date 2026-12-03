@@ -55,7 +55,7 @@ describe() {
         gnome-spotlight)       echo "Launchpad Search / gnome-spotlight (build con bun, che installa se manca)" ;;
         theme)                 echo "Tema GTK vince_mag-dark-gruvbox (link ~/.themes, gtk-3.0, gtk-4.0)" ;;
         gnome-shell)           echo "gnome-shell patchato + hook apt (sudo, solo con --system)" ;;
-        icons)                 echo "Icone Tela manjaro e cursori Qogir in /usr/share/icons (da GitHub, sudo, solo con --system)" ;;
+        icons)                 echo "Icone Tela-circle nord e cursori Qogir in /usr/share/icons (da GitHub, sudo, solo con --system)" ;;
         theme-root)            echo "Tema GTK anche per le app aperte da root (link in /root, sudo, solo con --system)" ;;
         gdm)                   echo "Schermata di login GDM (sudo, interattivo, solo con --system)" ;;
     esac
@@ -320,12 +320,12 @@ do_theme() {
     relink "$HOME/.config/gtk-4.0"               "$t/gtk-4.0" || return 1
 }
 
-# Icone Tela (solo il colore manjaro) e cursori Qogir (vinceliuice): sorgenti
+# Icone Tela-circle (solo il colore nord) e cursori Qogir (vinceliuice): sorgenti
 # in ~/.cache/hypr-gnome, aggiornati a ogni esecuzione. Installati solo nel
 # sistema (/usr/share/icons), che vedono sia l'utente sia root.
 ICON_SRC="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-gnome"
 ICON_REPOS=(
-    "Tela-icon-theme|https://github.com/vinceliuice/Tela-icon-theme.git|manjaro"
+    "Tela-circle-icon-theme|https://github.com/vinceliuice/Tela-circle-icon-theme.git|nord"
     "Qogir-icon-theme|https://github.com/vinceliuice/Qogir-icon-theme.git|"
 )
 

@@ -35,7 +35,7 @@ Poi logout/login (Wayland carica il codice nuovo delle estensioni solo così).
 | `extensions/gnome-spotlight` | Launchpad Search (TypeScript, build con bun) | `gnome-spotlight` |
 | `css/vince_mag-dark-gruvbox` | tema GTK/Shell | `theme`, `theme-root` (sudo) |
 | `css/gdm-custom` | personalizzazione GDM | `gdm` (sudo) |
-| (GitHub, vinceliuice) | icone Tela manjaro e cursori Qogir | `icons` (sudo) |
+| (GitHub, vinceliuice) | icone Tela-circle nord e cursori Qogir | `icons` (sudo) |
 
 `./install.sh --list` elenca i componenti; `--only a,b` e `--skip a,b`
 restringono l'installazione.
@@ -58,9 +58,10 @@ restringono l'installazione.
   come `*.bak-hypr-gnome-<data>`. Solo questo passo:
   `./install.sh --system --only theme-root`.
 - **Icone e cursori** (con `--system`): `icons` scarica (o aggiorna) in
-  `~/.cache/hypr-gnome` [Tela](https://github.com/vinceliuice/Tela-icon-theme)
+  `~/.cache/hypr-gnome` [Tela-circle](https://github.com/vinceliuice/Tela-circle-icon-theme)
   e [Qogir](https://github.com/vinceliuice/Qogir-icon-theme) e lancia i loro
-  installer con sudo: Tela solo nel colore `manjaro`, Qogir completo, in
+  installer con sudo: Tela-circle solo nel colore `nord` (`Tela-circle-nord`,
+  con le varianti chiara e scura), Qogir completo, in
   `/usr/share/icons`, che vedono sia l'utente sia root. Le versioni recenti
   di Qogir si chiamano `Qogir-Ubuntu-Dark` (prima `Qogir-ubuntu-dark`) e il
   loro installer toglie quelle col nome vecchio: se il cursore di GNOME
