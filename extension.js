@@ -66,6 +66,9 @@ function setGap(actor, gap) {
 // I menù di ArcMenu: il menù principale (ArcMenuArcMenu) e il menù
 // contestuale del pulsante (ArcMenuArcMenuContextMenu).
 const isArcMenu = menu => !!menu?.constructor?.name?.startsWith('ArcMenuArcMenu');
+// Menù contestuali del desktop di Shell Desktop Icons: li crea ogni volta,
+// con un proprio PopupMenuManager, e li segna con la classe sdi-menu
+const isDesktopMenu = menu => !!menu?.actor?.has_style_class_name?.('sdi-menu');
 
 export default class MenuSwitchAnimation extends Extension {
     enable() {
@@ -120,7 +123,7 @@ export default class MenuSwitchAnimation extends Extension {
         this._origProtoAddMenu = proto.addMenu;
         proto.addMenu = function (menu, ...args) {
             const result = self._origProtoAddMenu.call(this, menu, ...args);
-            if (isArcMenu(menu))
+            if (isArcMenu(menu) || isDesktopMenu(menu))
                 self._wrap(menu);
             return result;
         };
@@ -238,6 +241,8 @@ export default class MenuSwitchAnimation extends Extension {
             self._applyGap(this);
             if (isArcMenu(this) && !self._settings.get_boolean('include-arcmenu'))
                 return original.call(this, animate);
+            if (isDesktopMenu(this) && !self._settings.get_boolean('include-desktop-menus'))
+                return original.call(this, animate);
 
             const wanted = !(animate === false || animate === BoxPointer.PopupAnimation.NONE ||
                 animate?.animate === false);
@@ -271,9 +276,10 @@ export default class MenuSwitchAnimation extends Extension {
         this._applyGap(menu);
     }
 
-    // gap -1: quella del tema
+    // gap -1: quella del tema. I menù del desktop si aprono dove si clicca,
+    // non sotto la barra: niente distanza.
     _applyGap(menu) {
-        if (!this._settings)
+        if (!this._settings || isDesktopMenu(menu))
             return;
         try {
             setGap(menu._boxPointer, this._settings.get_int('gap'));

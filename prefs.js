@@ -99,6 +99,13 @@ export default class MenuSwitchAnimationPrefs extends ExtensionPreferences {
         settings.bind('include-arcmenu', arcRow, 'active', 0);
         group.add(arcRow);
 
+        const desktopRow = new Adw.SwitchRow({
+            title: 'Anche i menù del desktop',
+            subtitle: 'Il menù contestuale di Shell Desktop Icons (desktop e icone)',
+        });
+        settings.bind('include-desktop-menus', desktopRow, 'active', 0);
+        group.add(desktopRow);
+
         const presetRow = new Adw.ComboRow({
             title: 'Curva predefinita',
             model: Gtk.StringList.new([...PRESETS.map(p => p[0]), 'Personalizzata']),
@@ -209,7 +216,7 @@ export default class MenuSwitchAnimationPrefs extends ExtensionPreferences {
         const button = new Gtk.Button({label: 'Ripristina valori predefiniti', halign: Gtk.Align.CENTER});
         button.add_css_class('pill');
         button.connect('clicked', () => {
-            ['style', 'duration', 'distance', 'scale', 'gap', 'bezier', 'include-arcmenu', 'sync-hypr-motion', 'sync-duration']
+            ['style', 'duration', 'distance', 'scale', 'gap', 'bezier', 'include-arcmenu', 'include-desktop-menus', 'sync-hypr-motion', 'sync-duration']
                 .forEach(k => settings.reset(k));
         });
         reset.add(button);

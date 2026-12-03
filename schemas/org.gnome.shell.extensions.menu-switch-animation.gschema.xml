@@ -43,6 +43,10 @@
       <default>true</default>
       <summary>Anima anche i menù di ArcMenu</summary>
     </key>
+    <key type="b" name="include-desktop-menus">
+      <default>true</default>
+      <summary>Anima anche i menù contestuali del desktop di Shell Desktop Icons</summary>
+    </key>
     <key type="b" name="sync-hypr-motion">
       <default>false</default>
       <summary>Prendi effetto, curva e scala dall'apertura finestre di Hypr Motion</summary>
