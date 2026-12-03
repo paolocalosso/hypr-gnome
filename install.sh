@@ -36,7 +36,7 @@ err()     { printf '%s[ERR]%s  %s\n' "$RED" "$RESET" "$*" >&2; }
 # Componenti utente, nell'ordine di installazione.
 USER_COMPONENTS=(
     bms-rwc hidetopbar openbar omnipanel global-menu
-    hypr-motion hypr-paper menu-switch-animation
+    hypr-motion hypr-paper wallpapers menu-switch-animation
     shell-desktop-icons gnome-spotlight theme
 )
 SYSTEM_COMPONENTS=(gnome-shell theme-root icons gdm)
@@ -50,6 +50,7 @@ describe() {
         global-menu)           echo "Global Menu" ;;
         hypr-motion)           echo "Hypr Motion (animazioni finestre)" ;;
         hypr-paper)            echo "Hypr Paper (sfondi)" ;;
+        wallpapers)            echo "Raccolta di sfondi del repo come cartella di Hypr Paper (risoluzione da local.conf)" ;;
         menu-switch-animation) echo "Menu Switch Animation" ;;
         shell-desktop-icons)   echo "Shell Desktop Icons" ;;
         gnome-spotlight)       echo "Launchpad Search / gnome-spotlight (build con bun, che installa se manca)" ;;
@@ -127,10 +128,33 @@ ask_yes_no() {
     [[ "$reply" =~ ^[yYsS] ]]
 }
 
+# Risoluzione degli sfondi da usare (cartelle di wallpapers/): 1920x1200 se
+# un monitor collegato la ha, altrimenti 1920x1080.
+detect_wallpaper_res() {
+    local modes=""
+    for status in /sys/class/drm/card*-*/status; do
+        [[ "$(cat "$status" 2>/dev/null)" == connected ]] || continue
+        modes+="$(head -n1 "$(dirname "$status")/modes" 2>/dev/null) "
+    done
+    if [[ "$modes" == *1920x1200* ]]; then echo 1920x1200; else echo 1920x1080; fi
+}
+
+wallpaper_res_choices() {
+    local d
+    for d in "$REPO"/wallpapers/*/; do
+        [[ -d "$d" ]] && basename "$d"
+    done | paste -sd' '
+}
+
 if [[ ! -f "$CONF" ]] || (( RECONF )); then
     section "Configurazione di questo PC ($(hostname))"
     omni=no
     ask_yes_no "Installare OmniPanel su questo PC?" n && omni=yes
+    res="$(detect_wallpaper_res)"
+    if [[ -t 0 ]]; then
+        read -r -p "Risoluzione degli sfondi ($(wallpaper_res_choices)) [$res] " reply
+        res="${reply:-$res}"
+    fi
     cat > "$CONF" <<EOF
 # hypr-gnome — impostazioni di questo PC ($(hostname)). Non versionato.
 # Rifai le domande con: ./install.sh --reconfigure
@@ -138,15 +162,25 @@ if [[ ! -f "$CONF" ]] || (( RECONF )); then
 # OmniPanel: yes / no
 OMNIPANEL=$omni
 
+# Cartella di wallpapers/ da dare a Hypr Paper: $(wallpaper_res_choices)
+WALLPAPER_RES=$res
+
 # Componenti da saltare sempre su questo PC, separati da virgola
 # (vedi ./install.sh --list). Esempio: SKIP_ALWAYS=shell-desktop-icons
 SKIP_ALWAYS=
 EOF
     ok "scritto $CONF"
 fi
-OMNIPANEL=no; SKIP_ALWAYS=""
+OMNIPANEL=no; SKIP_ALWAYS=""; WALLPAPER_RES=""
 # shellcheck source=/dev/null
 source "$CONF"
+# local.conf di prima degli sfondi: aggiunge la risoluzione rilevata
+if [[ -z "$WALLPAPER_RES" ]]; then
+    WALLPAPER_RES="$(detect_wallpaper_res)"
+    printf '\n# Cartella di wallpapers/ da dare a Hypr Paper: %s\nWALLPAPER_RES=%s\n' \
+        "$(wallpaper_res_choices)" "$WALLPAPER_RES" >> "$CONF"
+    ok "local.conf: WALLPAPER_RES=$WALLPAPER_RES (rilevata; cambiala lì se serve)"
+fi
 [[ -n "$SKIP_ALWAYS" ]] && SKIP="${SKIP:+$SKIP,}$SKIP_ALWAYS"
 
 # ── Utilità ───────────────────────────────────────────────────────────────────
@@ -265,6 +299,30 @@ simple_ext() {
     queue_enable "$2"
 }
 do_hypr-motion()           { simple_ext hypr-motion           hypr-motion@paolo.local; }
+
+# La cartella degli sfondi di Hypr Paper diventa wallpapers/<risoluzione> del
+# repo: gli sfondi arrivano con git pull. Il valore di prima viene stampato.
+do_wallpapers() {
+    local dir="$REPO/wallpapers/$WALLPAPER_RES"
+    local schemas="$EXT_DIR/hypr-paper@oprtorino.net/schemas"
+    local schema="org.gnome.shell.extensions.hypr-paper"
+    if [[ ! -d "$dir" ]]; then
+        warn "wallpapers/$WALLPAPER_RES non esiste (scelte: $(wallpaper_res_choices)): correggi WALLPAPER_RES in local.conf"
+        return 2
+    fi
+    if [[ ! -f "$schemas/gschemas.compiled" ]] || ! command -v gsettings >/dev/null; then
+        warn "Hypr Paper non installato: cartella degli sfondi non impostata"
+        return 2
+    fi
+    local old
+    old="$(gsettings --schemadir "$schemas" get "$schema" wallpaper-dir 2>/dev/null | tr -d "'")"
+    if [[ "$old" == "$dir" ]]; then
+        echo "  cartella degli sfondi: già $dir"
+        return 0
+    fi
+    gsettings --schemadir "$schemas" set "$schema" wallpaper-dir "$dir" || return 1
+    echo "  cartella degli sfondi: $dir (prima: ${old:-predefinita})"
+}
 do_hypr-paper()            { simple_ext hypr-paper            hypr-paper@oprtorino.net; }
 do_menu-switch-animation() { simple_ext menu-switch-animation menu-switch-animation@oprtorino.net; }
 do_shell-desktop-icons()   { simple_ext shell-desktop-icons   shell-desktop-icons@oprtorino.net; }

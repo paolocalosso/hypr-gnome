@@ -35,6 +35,7 @@ Poi logout/login (Wayland carica il codice nuovo delle estensioni solo così).
 | `extensions/gnome-spotlight` | Launchpad Search (TypeScript, build con bun) | `gnome-spotlight` |
 | `css/vince_mag-dark-gruvbox` | tema GTK/Shell | `theme`, `theme-root` (sudo) |
 | `css/gdm-custom` | personalizzazione GDM | `gdm` (sudo) |
+| `wallpapers` | raccolta di sfondi (1920x1080, 1920x1200) | `wallpapers` |
 | (GitHub, vinceliuice) | icone Tela-circle nord e cursori Qogir | `icons` (sudo) |
 
 `./install.sh --list` elenca i componenti; `--only a,b` e `--skip a,b`
@@ -79,10 +80,23 @@ Al primo avvio `install.sh` chiede se installare OmniPanel e scrive
 
 ```ini
 OMNIPANEL=yes        # minisforum: yes · IdeaPad/Toshiba: no
+WALLPAPER_RES=1920x1080   # cartella di wallpapers/ per Hypr Paper
 SKIP_ALWAYS=         # componenti da saltare sempre su questo PC
 ```
 
-`./install.sh --reconfigure` rifà la domanda.
+`./install.sh --reconfigure` rifà le domande. `WALLPAPER_RES` viene proposta
+in base ai monitor collegati (1920x1200 se ce n'è uno, altrimenti 1920x1080);
+in un `local.conf` di prima viene aggiunta da sola.
+
+## Sfondi
+
+`wallpapers/1920x1080` e `wallpapers/1920x1200` hanno gli stessi sfondi
+ritagliati per le due risoluzioni (importati con la storia da
+`gruvbox_wallpapers`). Il componente `wallpapers` imposta la cartella di Hypr
+Paper su quella della risoluzione di questo PC, così uno sfondo nuovo arriva
+su tutti i PC con `./install.sh --pull`. Per aggiungerne uno: ritaglialo nelle
+due risoluzioni con lo stesso nome (`NN_1920x1080.jpg`, `NN_1920x1200.jpg`) e
+committalo nelle due cartelle.
 
 ## Requisiti
 
