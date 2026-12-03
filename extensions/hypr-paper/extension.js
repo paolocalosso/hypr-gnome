@@ -982,6 +982,83 @@ class WallpaperFx {
     }
 }
 
+// ───────────────────────── colore della finestra attiva ─────────────────────────
+//
+// "focus-color" ([r,g,b] in JSON, o '' se non c'è) è il colore d'accento del
+// monitor su cui sta la finestra attiva. Serve alle app che su Wayland non
+// sanno su quale monitor si trovano (Firefox: window.screen dà sempre 0,0):
+// quando hanno il focus prendono questo. Scritto solo quando cambia.
+
+class FocusColor {
+    constructor(settings) {
+        this._settings = settings;
+        this._win = null;
+        this._winIds = [];
+        this._timeout = 0;
+        this._focusId = global.display.connect('notify::focus-window', () => this._track());
+        this._colorsId = settings.connect('changed::monitor-colors', () => this._update());
+        this._track();
+    }
+
+    _untrack() {
+        if (this._win)
+            this._winIds.forEach(id => this._win.disconnect(id));
+        this._win = null;
+        this._winIds = [];
+    }
+
+    _track() {
+        this._untrack();
+        const win = global.display.focus_window;
+        if (win) {
+            this._win = win;
+            // spostata (anche su un altro monitor) o chiusa
+            this._winIds = [
+                win.connect('position-changed', () => this._schedule()),
+                win.connect('unmanaged', () => this._untrack()),
+            ];
+        }
+        this._update();
+    }
+
+    _schedule() {
+        if (this._timeout)
+            GLib.source_remove(this._timeout);
+        this._timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+            this._timeout = 0;
+            this._update();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _update() {
+        let value = '';
+        const index = this._win?.get_monitor() ?? -1;
+        const mon = Main.layoutManager.monitors[index];
+        if (mon) {
+            let colors = {};
+            try {
+                colors = JSON.parse(this._settings.get_string('monitor-colors')) || {};
+            } catch (_) {}
+            const rgb = colors[monKey(mon)] ?? colors[`idx:${sortedMonitors().indexOf(mon)}`];
+            if (Array.isArray(rgb))
+                value = JSON.stringify(rgb);
+        }
+        if (!value)
+            return; // finestra assente (desktop, panoramica): resta l'ultimo
+        if (this._settings.get_string('focus-color') !== value)
+            this._settings.set_string('focus-color', value);
+    }
+
+    destroy() {
+        this._untrack();
+        if (this._timeout)
+            GLib.source_remove(this._timeout);
+        global.display.disconnect(this._focusId);
+        this._settings.disconnect(this._colorsId);
+    }
+}
+
 // ───────────────────────────── estensione ─────────────────────────────
 
 export default class HyprPaperExtension extends Extension {
@@ -989,6 +1066,7 @@ export default class HyprPaperExtension extends Extension {
         this._settings = this.getSettings();
         this._backend = new WallpaperBackend(this);
         this._fx = new WallpaperFx(this._backend, this._settings);
+        this._focusColor = new FocusColor(this._settings);
 
         Main.wm.addKeybinding('toggle-picker', this._settings,
             Meta.KeyBindingFlags.NONE,
@@ -1024,6 +1102,8 @@ export default class HyprPaperExtension extends Extension {
         this._picker = null;
         this._fx?.destroy();
         this._fx = null;
+        this._focusColor?.destroy();
+        this._focusColor = null;
         this._indicator?.destroy();
         this._indicator = null;
         this._settingsIds?.forEach(id => this._settings.disconnect(id));
