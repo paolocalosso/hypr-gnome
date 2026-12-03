@@ -78,6 +78,10 @@
       <default>'{}'</default>
       <summary>Palette (fino a 8 colori) dello sfondo di ogni monitor (JSON), letta da tabby-hypr-palette</summary>
     </key>
+    <key name="focus-color" type="s">
+      <default>''</default>
+      <summary>Colore d'accento del monitor della finestra attiva ([r,g,b] in JSON), per le app che non sanno su quale monitor stanno</summary>
+    </key>
     <key name="monitor-wallpapers" type="s">
       <default>'{}'</default>
       <summary>Mappa monitor → immagine (JSON)</summary>
