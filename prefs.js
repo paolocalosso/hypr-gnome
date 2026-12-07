@@ -2085,6 +2085,18 @@ class OpenbarPrefs {
 
         rowbar += 1;
 
+        // Local patch (OPR): menu accent from the Hypr Paper wallpaper
+        let accentWpLbl = new Gtk.Label({
+            label: 'Accent from Wallpaper',
+            halign: Gtk.Align.START,
+        });
+        menugrid.attach(accentWpLbl, 1, rowbar, 1, 1);
+
+        let accentWpSwitch = this.createSwitchWidget('accent-wallpaper', 'Selection/accent color of the menus (quick toggles, sliders, calendar...) from the Hypr Paper wallpaper of the primary monitor, instead of the auto-theme palette');
+        menugrid.attach(accentWpSwitch, 2, rowbar, 1, 1);
+
+        rowbar += 1;
+
         // Local patch (OPR): shell dialog buttons tinted with the Hypr Paper wallpaper
         let dlgBtnLbl = new Gtk.Label({
             label: 'Dialog Buttons from Wallpaper',

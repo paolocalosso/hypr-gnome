@@ -364,6 +364,12 @@
       <summary>Menu border width</summary>
       <description>Width in px of the border of popup menus.</description>
     </key>
+    <!-- Local patch (OPR): menu accent (selection, toggles, sliders) from the Hypr Paper wallpaper -->
+    <key type="b" name="accent-wallpaper">
+      <default>true</default>
+      <summary>Accent from the wallpaper</summary>
+      <description>Use the accent color of the Hypr Paper wallpaper on the primary monitor as menu selection/accent color (quick toggles, sliders, calendar...), instead of the auto-theme palette.</description>
+    </key>
     <!-- Local patch (OPR): shell dialog buttons tinted with the Hypr Paper wallpaper -->
     <key type="b" name="dialog-buttons-wallpaper">
       <default>false</default>

@@ -1135,7 +1135,7 @@ function getStylesheet(obar, Me) {
     let mhAlpha = obar._settings.get_double('mhalpha');
     let mshColor = obar._settings.get_strv('mshcolor');
     let mshAlpha = obar._settings.get_double('mshalpha');
-    let msColor = obar._settings.get_strv('mscolor');
+    let msColor = HyprPaper.accentColor() ?? obar._settings.get_strv('mscolor'); // Local patch (OPR): accent from the wallpaper
     let msAlpha = obar._settings.get_double('msalpha');
     let smbgColor = obar._settings.get_strv('smbgcolor');
     let smbgOverride = obar._settings.get_boolean('smbgoverride');
