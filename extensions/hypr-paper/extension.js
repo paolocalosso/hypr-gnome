@@ -1059,6 +1059,338 @@ class FocusColor {
     }
 }
 
+// ───────────────────────── colore d'accento del tema GTK ─────────────────────────
+//
+// Il tema vince_mag-dark-gruvbox usa @hypr_accent al posto di #83a598 (switch,
+// selezioni, focus, ...) e lo legge da "hypr-accent.css", importato accanto al
+// suo gtk.css. Qui lo si riscrive col colore di "focus-color" (il monitor della
+// finestra attiva, quasi sempre quello dove si aprirà la prossima app) o, se
+// manca, del primo monitor. Si scrive solo nelle cartelle il cui gtk.css
+// importa il file. GTK legge il CSS all'avvio: le app già aperte prendono il
+// colore nuovo quando vengono riaperte.
+
+const GTK_ACCENT_FILE = 'hypr-accent.css';
+
+class GtkAccent {
+    constructor(settings) {
+        this._settings = settings;
+        this._timeout = 0;
+        this._dirs = null;
+        this._ids = ['focus-color', 'monitor-colors'].map(key =>
+            settings.connect(`changed::${key}`, () => this._schedule()));
+        try {
+            this._iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+            this._ifaceId = this._iface.connect('changed::gtk-theme', () => {
+                this._dirs = null;
+                this._schedule();
+            });
+        } catch (_) {
+            this._iface = null;
+        }
+        this._schedule();
+    }
+
+    _schedule() {
+        if (this._timeout)
+            GLib.source_remove(this._timeout);
+        this._timeout = GLib.timeout_add(GLib.PRIORITY_LOW, 500, () => {
+            this._timeout = 0;
+            try {
+                this._write();
+            } catch (e) {
+                console.warn(`[hypr-paper] tema GTK: ${e.message}`);
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _color() {
+        const valid = rgb => Array.isArray(rgb) && rgb.length >= 3;
+        let rgb = null;
+        try {
+            rgb = JSON.parse(this._settings.get_string('focus-color') || 'null');
+        } catch (_) {}
+        if (!valid(rgb)) {
+            try {
+                rgb = (JSON.parse(this._settings.get_string('monitor-colors')) || {})['idx:0'];
+            } catch (_) {}
+        }
+        if (!valid(rgb))
+            return null;
+        return rgb.slice(0, 3).map(v => Math.round(Math.max(0, Math.min(255, Number(v) || 0))));
+    }
+
+    // cartelle gtk-3.0/gtk-4.0 (config utente e tema attivo) che importano il file
+    _findDirs() {
+        const theme = this._iface?.get_string('gtk-theme') ?? '';
+        const dirs = [];
+        for (const ver of ['gtk-3.0', 'gtk-4.0']) {
+            const cands = [GLib.build_filenamev([GLib.get_user_config_dir(), ver])];
+            if (theme) {
+                cands.push(GLib.build_filenamev([GLib.get_home_dir(), '.themes', theme, ver]));
+                cands.push(GLib.build_filenamev([GLib.get_user_data_dir(), 'themes', theme, ver]));
+            }
+            for (const dir of cands) {
+                const imports = ['gtk.css', 'gtk-dark.css'].some(name => {
+                    try {
+                        const [, bytes] = GLib.file_get_contents(GLib.build_filenamev([dir, name]));
+                        return new TextDecoder().decode(bytes).includes(GTK_ACCENT_FILE);
+                    } catch (_) {
+                        return false;
+                    }
+                });
+                if (imports && !dirs.includes(dir))
+                    dirs.push(dir);
+            }
+        }
+        return dirs;
+    }
+
+    _write() {
+        const rgb = this._color();
+        if (!rgb)
+            return;
+        this._dirs ??= this._findDirs();
+        const text = '/* Scritto da Hypr Paper: colore d\'accento dello sfondo. */\n' +
+            `@define-color hypr_accent rgb(${rgb.join(', ')});\n`;
+        for (const dir of this._dirs) {
+            const path = GLib.build_filenamev([dir, GTK_ACCENT_FILE]);
+            try {
+                const [, old] = GLib.file_get_contents(path);
+                if (new TextDecoder().decode(old) === text)
+                    continue;
+            } catch (_) {}
+            // scrittura atomica: GTK 3 scarta tutto il foglio se l'import fallisce
+            GLib.file_set_contents(path, text);
+        }
+    }
+
+    destroy() {
+        if (this._timeout)
+            GLib.source_remove(this._timeout);
+        this._timeout = 0;
+        this._ids.forEach(id => this._settings.disconnect(id));
+        if (this._iface)
+            this._iface.disconnect(this._ifaceId);
+        this._iface = null;
+    }
+}
+
+// ───────────────────────── colore d'accento del tema della Shell ─────────────────────────
+//
+// Il CSS della Shell non ha variabili: si lascia gnome-shell.css com'è e si
+// carica sopra un foglio generato con le sole dichiarazioni che usano
+// l'accento del tema (#83a598, le sue versioni trasparenti e le sfumature
+// derivate per hover/pressione), ricolorate col colore dello sfondo del
+// monitor principale. Le SVG del tema che contengono l'accento (toggle,
+// checkbox) vengono ricolorate in cache. Si aggiorna dal vivo.
+
+const THEME_ACCENT = [131, 165, 152];          // #83a598
+// colori con cui il tema mescola l'accento per le sfumature
+const ACCENT_MIX = ['#fbf1c7', '#ffffff', '#000000', '#1b1d1c', '#e3e2be', '#272926', '#ebdbb2']
+    .map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+
+const hexRgb = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+const rgbHex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+
+// "#rrggbb" del tema → [mix, t] se è l'accento (t = 0) o una sua sfumatura
+function accentShade(hex) {
+    const c = hexRgb(hex);
+    if (c.every((v, i) => v === THEME_ACCENT[i]))
+        return [THEME_ACCENT, 0];
+    let best = null;
+    for (const x of ACCENT_MIX) {
+        const ts = [0, 1, 2].filter(i => x[i] !== THEME_ACCENT[i])
+            .map(i => (c[i] - THEME_ACCENT[i]) / (x[i] - THEME_ACCENT[i]));
+        const t = ts.reduce((a, b) => a + b, 0) / ts.length;
+        if (!(t > 0 && t <= 0.6))
+            continue;
+        const err = Math.max(...[0, 1, 2].map(i => Math.abs(THEME_ACCENT[i] + (x[i] - THEME_ACCENT[i]) * t - c[i])));
+        if (err <= 1.6 && (!best || err < best[2]))
+            best = [x, t, err];
+    }
+    return best;
+}
+
+class ShellAccent {
+    constructor(settings, cacheDir) {
+        this._settings = settings;
+        this._dir = mkdirp(GLib.build_filenamev([cacheDir, 'shell-accent']));
+        this._loaded = null;      // Gio.File del foglio caricato
+        this._text = null;
+        this._source = null;      // {path, mtime, rules, urls}
+        this._timeout = 0;
+        this._colorsId = settings.connect('changed::monitor-colors', () => this._schedule());
+        this._ctx = St.ThemeContext.get_for_stage(global.stage);
+        this._themeId = this._ctx.connect('changed', () => {
+            // altro tema della Shell: ricostruire (caricare il foglio non cambia il percorso)
+            if (this._themePath() !== this._source?.path)
+                this._schedule();
+        });
+        this._schedule();
+    }
+
+    _themePath() {
+        return Main.getThemeStylesheet()?.get_path() ?? null;
+    }
+
+    _schedule() {
+        if (this._timeout)
+            GLib.source_remove(this._timeout);
+        this._timeout = GLib.timeout_add(GLib.PRIORITY_LOW, 300, () => {
+            this._timeout = 0;
+            try {
+                this._apply();
+            } catch (e) {
+                console.warn(`[hypr-paper] tema Shell: ${e.message}`);
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _color() {
+        let colors = {};
+        try {
+            colors = JSON.parse(this._settings.get_string('monitor-colors')) || {};
+        } catch (_) {}
+        const mon = Main.layoutManager.primaryMonitor;
+        const rgb = mon ? colors[monKey(mon)] ?? colors[`idx:${sortedMonitors().indexOf(mon)}`] : null;
+        return Array.isArray(rgb) && rgb.length >= 3 ? rgb.slice(0, 3) : null;
+    }
+
+    // regole del tema che usano l'accento: [{sel, decls: [testo]}], più le url delle SVG da ricolorare
+    _readSource(path) {
+        const file = Gio.File.new_for_path(path);
+        const mtime = file.query_info('time::modified', 0, null).get_attribute_uint64('time::modified');
+        if (this._source?.path === path && this._source.mtime === mtime)
+            return this._source;
+        const dir = file.get_parent();
+        const css = new TextDecoder().decode(file.load_contents(null)[1]).replace(/\/\*[\s\S]*?\*\//g, '');
+        const urls = new Map();   // url nel CSS → percorso della SVG che contiene l'accento
+        const svgHasAccent = url => {
+            if (!urls.has(url)) {
+                let hit = null;
+                try {
+                    const f = dir.resolve_relative_path(url);
+                    const text = new TextDecoder().decode(f.load_contents(null)[1]);
+                    if (/#[0-9a-f]{6}/i.test(text) && [...text.matchAll(/#([0-9a-f]{6})\b/gi)].some(m => accentShade(m[1].toLowerCase())))
+                        hit = f.get_path();
+                } catch (_) {}
+                urls.set(url, hit);
+            }
+            return urls.get(url);
+        };
+        const rules = [];
+        for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+            const sel = m[1].trim();
+            if (!sel || sel.startsWith('@'))
+                continue;
+            const decls = m[2].split(';').map(d => d.trim()).filter(d => {
+                if (!d)
+                    return false;
+                if (/rgba\(\s*131\s*,\s*165\s*,\s*152\s*,/.test(d))
+                    return true;
+                if ([...d.matchAll(/#([0-9a-f]{6})\b/gi)].some(h => accentShade(h[1].toLowerCase())))
+                    return true;
+                const u = d.match(/url\(\s*["']?([^"')]+\.svg)["']?\s*\)/i);
+                return !!(u && !u[1].includes('://') && svgHasAccent(u[1]));
+            });
+            if (decls.length)
+                rules.push({sel, decls});
+        }
+        this._source = {path, mtime, rules, urls};
+        return this._source;
+    }
+
+    _recolor(text, rgb) {
+        return text
+            .replace(/#([0-9a-f]{6})\b/gi, (all, h) => {
+                const s = accentShade(h.toLowerCase());
+                if (!s)
+                    return all;
+                const [x, t] = s;
+                return rgbHex(rgb.map((v, i) => v + (x[i] - v) * t));
+            })
+            .replace(/rgba\(\s*131\s*,\s*165\s*,\s*152\s*,/g, `rgba(${rgb.join(', ')},`);
+    }
+
+    _apply() {
+        const path = this._themePath();
+        const rgb = this._color();
+        if (!path || !rgb) {
+            this._unload();
+            return;
+        }
+        const src = this._readSource(path);
+        const tag = rgbHex(rgb).slice(1);
+        // SVG ricolorate, con il colore nel nome (St tiene in cache le immagini per percorso)
+        const svgs = new Map();
+        for (const [url, svgPath] of src.urls) {
+            if (!svgPath)
+                continue;
+            const name = GLib.path_get_basename(svgPath).replace(/\.svg$/i, '');
+            const out = GLib.build_filenamev([this._dir, `${name}-${tag}.svg`]);
+            if (!exists(out)) {
+                const [, bytes] = GLib.file_get_contents(svgPath);
+                GLib.file_set_contents(out, this._recolor(new TextDecoder().decode(bytes), rgb));
+            }
+            svgs.set(url, Gio.File.new_for_path(out).get_uri());
+        }
+        let text = `/* Generato da Hypr Paper dalle regole di ${path} */\n`;
+        for (const {sel, decls} of src.rules) {
+            const body = decls.map(d => this._recolor(d, rgb).replace(/url\(\s*["']?([^"')]+)["']?\s*\)/gi,
+                (all, u) => svgs.has(u) ? `url("${svgs.get(u)}")` : all));
+            text += `${sel} {\n  ${body.join(';\n  ')};\n}\n`;
+        }
+        if (this._loaded && text === this._text)
+            return;
+        // nome sempre nuovo: St tiene i fogli già letti in base al file
+        const out = Gio.File.new_for_path(GLib.build_filenamev([this._dir,
+            `shell-accent-${tag}-${Date.now()}.css`]));
+        GLib.file_set_contents(out.get_path(), text);
+        // prima via il vecchio, poi il nuovo (come Open Bar e Isle)
+        this._unload();
+        this._ctx.get_theme().load_stylesheet(out);
+        this._loaded = out;
+        this._text = text;
+        this._cleanup(tag, out);
+    }
+
+    _unload() {
+        if (this._loaded) {
+            try {
+                this._ctx.get_theme()?.unload_stylesheet(this._loaded);
+            } catch (_) {}
+        }
+        this._loaded = null;
+        this._text = null;
+    }
+
+    // via i fogli e le SVG vecchi
+    _cleanup(tag, keep) {
+        try {
+            const dir = Gio.File.new_for_path(this._dir);
+            const en = dir.enumerate_children('standard::name', 0, null);
+            let info;
+            while ((info = en.next_file(null))) {
+                const name = info.get_name();
+                const file = dir.get_child(name);
+                if (name.endsWith('.css') ? !file.equal(keep) : !name.includes(`-${tag}.`))
+                    file.delete(null);
+            }
+        } catch (_) {}
+    }
+
+    destroy() {
+        if (this._timeout)
+            GLib.source_remove(this._timeout);
+        this._timeout = 0;
+        this._settings.disconnect(this._colorsId);
+        this._ctx.disconnect(this._themeId);
+        this._unload();
+    }
+}
+
 // ───────────────────────────── estensione ─────────────────────────────
 
 export default class HyprPaperExtension extends Extension {
@@ -1067,6 +1399,8 @@ export default class HyprPaperExtension extends Extension {
         this._backend = new WallpaperBackend(this);
         this._fx = new WallpaperFx(this._backend, this._settings);
         this._focusColor = new FocusColor(this._settings);
+        this._gtkAccent = new GtkAccent(this._settings);
+        this._shellAccent = new ShellAccent(this._settings, this._backend.cacheDir);
 
         Main.wm.addKeybinding('toggle-picker', this._settings,
             Meta.KeyBindingFlags.NONE,
@@ -1104,6 +1438,10 @@ export default class HyprPaperExtension extends Extension {
         this._fx = null;
         this._focusColor?.destroy();
         this._focusColor = null;
+        this._gtkAccent?.destroy();
+        this._gtkAccent = null;
+        this._shellAccent?.destroy();
+        this._shellAccent = null;
         this._indicator?.destroy();
         this._indicator = null;
         this._settingsIds?.forEach(id => this._settings.disconnect(id));
