@@ -33,7 +33,9 @@ Poi logout/login (Wayland carica il codice nuovo delle estensioni solo così).
 | `extensions/menu-switch-animation` | animazione dei menù della barra | `menu-switch-animation` |
 | `extensions/shell-desktop-icons` | icone del desktop disegnate dalla Shell | `shell-desktop-icons` |
 | `extensions/gnome-spotlight` | Launchpad Search (TypeScript, build con bun) | `gnome-spotlight` |
-| `css/vince_mag-dark-gruvbox` | tema GTK/Shell | `theme`, `theme-root` (sudo) |
+| `extensions/isle` | Isle, fork con isola centrale per Open Bar Trilands (Rust + estensione) | `isle` |
+| `apps/millnautilus` | file manager a colonne Miller (GTK4/libadwaita) | `millnautilus` |
+| `css/vince_mag-dark-gruvbox` | tema GTK/Shell, accento dallo sfondo di Hypr Paper | `theme`, `theme-root` (sudo) |
 | `css/gdm-custom` | personalizzazione GDM | `gdm` (sudo) |
 | `wallpapers` | raccolta di sfondi (1920x1080, 1920x1200) | `wallpapers` |
 | (GitHub, vinceliuice) | icone Tela-circle nord e cursori Qogir | `icons` (sudo) |
@@ -49,7 +51,18 @@ restringono l'installazione.
   `~/.config/gtk-3.0` e `~/.config/gtk-4.0` alla copia del tema in questo
   repository. I link o le cartelle di prima restano come
   `*.bak-hypr-gnome-<data>`; `gtk-3.0/bookmarks` (non versionato) viene
-  copiato nella nuova posizione.
+  copiato nella nuova posizione. `hypr-accent.css` (gtk-3.0 e gtk-4.0) resta
+  nel repo col colore predefinito `#83a598` e va tenuto (senza, GTK 3 scarta
+  tutto il foglio): Hypr Paper lo riscrive a ogni sfondo, e l'installer lo
+  segna `skip-worktree` così git non lo vede come modificato.
+- **Isle** si compila con cargo (Rust ≥ 1.92 per isle-shelf; `target/` resta
+  in `extensions/isle`, ignorato da git): senza cargo il componente viene
+  saltato con un avviso. Il suo installer abilita da sé l'estensione e il
+  servizio utente `isled`.
+- **Millnautilus** gira dal repo: l'installer copia il `.desktop` e il servizio
+  D-Bus `org.freedesktop.FileManager1` in `~/.local/share` facendoli puntare a
+  `apps/millnautilus` (le copie diverse restano come `*.bak-hypr-gnome-<data>`)
+  e lo imposta come predefinito per le cartelle (`xdg-mime`).
 - **`--system`**: in più ricostruisce gnome-shell patchato (solo se non lo è
   già; 15-30 minuti) e installa l'hook apt, poi lancia `gdm-custom.sh`
   (interattivo). Chiede la password di sudo. Fa anche puntare

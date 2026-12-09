@@ -37,7 +37,7 @@ err()     { printf '%s[ERR]%s  %s\n' "$RED" "$RESET" "$*" >&2; }
 USER_COMPONENTS=(
     bms-rwc hidetopbar openbar omnipanel global-menu
     hypr-motion hypr-paper wallpapers menu-switch-animation
-    shell-desktop-icons gnome-spotlight theme
+    shell-desktop-icons gnome-spotlight isle theme millnautilus
 )
 SYSTEM_COMPONENTS=(gnome-shell theme-root icons gdm)
 
@@ -54,6 +54,8 @@ describe() {
         menu-switch-animation) echo "Menu Switch Animation" ;;
         shell-desktop-icons)   echo "Shell Desktop Icons" ;;
         gnome-spotlight)       echo "Launchpad Search / gnome-spotlight (build con bun, che installa se manca)" ;;
+        isle)                  echo "Isle (isola stile Dynamic Island; build Rust con cargo)" ;;
+        millnautilus)          echo "Millnautilus (file manager: .desktop, D-Bus FileManager1, predefinito per le cartelle)" ;;
         theme)                 echo "Tema GTK vince_mag-dark-gruvbox (link ~/.themes, gtk-3.0, gtk-4.0)" ;;
         gnome-shell)           echo "gnome-shell patchato + hook apt (sudo, solo con --system)" ;;
         icons)                 echo "Icone Tela-circle nord e cursori Qogir in /usr/share/icons (da GitHub, sudo, solo con --system)" ;;
@@ -345,6 +347,48 @@ do_gnome-spotlight() {
     queue_enable "$uuid"
 }
 
+do_isle() {
+    local dir="$REPO/extensions/isle"
+    local cargo
+    cargo="$(command -v cargo 2>/dev/null || true)"
+    [[ -z "$cargo" && -x "$HOME/.cargo/bin/cargo" ]] && cargo="$HOME/.cargo/bin/cargo"
+    if [[ -z "$cargo" && ! -f "$dir/bin/isled" ]]; then
+        warn "cargo non trovato: Isle va compilata. Installa Rust (https://rustup.rs, poi"
+        warn "'rustup update') e rilancia: ./install.sh --only isle"
+        return 2
+    fi
+    [[ -n "$cargo" ]] && export PATH="$(dirname "$cargo"):$PATH"
+    backup_ext isle@zickrian.github.io
+    # L'installer di Isle compila (target/ resta in extensions/isle, ignorato da
+    # git), installa programmi, servizi, font ed estensione, e la abilita.
+    bash "$dir/install.sh"
+}
+
+# Millnautilus gira dal repo: .desktop e servizio D-Bus puntano a apps/millnautilus.
+install_from_template() {
+    # $1 sorgente, $2 destinazione, $3 cartella dell'app
+    local src="$1" dest="$2" app="$3" tmp
+    tmp="$(mktemp)"
+    sed -e "s|/home/paolo/Documents/projects/millnautilus|$app|g" "$src" > "$tmp"
+    if [[ -f "$dest" ]] && ! cmp -s "$tmp" "$dest"; then
+        cp -p "$dest" "$dest.bak-hypr-gnome-$STAMP" && echo "  backup: $dest.bak-hypr-gnome-$STAMP"
+    fi
+    install -Dm644 "$tmp" "$dest" && echo "  $dest"
+    rm -f "$tmp"
+}
+
+do_millnautilus() {
+    local app="$REPO/apps/millnautilus" data="${XDG_DATA_HOME:-$HOME/.local/share}"
+    python3 -c 'import gi; gi.require_version("Gtk","4.0"); gi.require_version("Adw","1"); from gi.repository import Gtk, Adw' 2>/dev/null \
+        || warn "mancano PyGObject/GTK 4/libadwaita: sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gvfs-backends"
+    install_from_template "$app/millnautilus.desktop" "$data/applications/millnautilus.desktop" "$app" || return 1
+    install_from_template "$app/org.freedesktop.FileManager1.service" "$data/dbus-1/services/org.freedesktop.FileManager1.service" "$app" || return 1
+    update-desktop-database "$data/applications" 2>/dev/null || true
+    if command -v xdg-mime >/dev/null; then
+        xdg-mime default millnautilus.desktop inode/directory && echo "  file manager predefinito per le cartelle: millnautilus.desktop"
+    fi
+}
+
 relink() {
     # $1 link da creare, $2 destinazione nel repo
     local link="$1" target="$2" old="" backup
@@ -376,6 +420,21 @@ do_theme() {
     relink "$HOME/.themes/vince_mag-dark-gruvbox" "$t"        || return 1
     relink "$HOME/.config/gtk-3.0"               "$t/gtk-3.0" || return 1
     relink "$HOME/.config/gtk-4.0"               "$t/gtk-4.0" || return 1
+    accent_file_keep "$t"
+}
+
+# hypr-accent.css (gtk-3.0 e gtk-4.0) è versionato col colore predefinito e deve
+# esistere (senza, GTK 3 scarta tutto il foglio); Hypr Paper lo riscrive a ogni
+# sfondo, quindi git deve ignorarne le modifiche (skip-worktree, locale al clone).
+accent_file_keep() {
+    local t="$1" rel f
+    for v in gtk-3.0 gtk-4.0; do
+        rel="css/vince_mag-dark-gruvbox/$v/hypr-accent.css"
+        f="$REPO/$rel"
+        [[ -f "$f" ]] || git -C "$REPO" checkout -- "$rel" 2>/dev/null \
+            || printf '/* Scritto da Hypr Paper: colore d'"'"'accento dello sfondo. */\n@define-color hypr_accent #83a598;\n' > "$f"
+        git -C "$REPO" update-index --skip-worktree "$rel" 2>/dev/null || true
+    done
 }
 
 # Icone Tela-circle (solo il colore nord) e cursori Qogir (vinceliuice): sorgenti
