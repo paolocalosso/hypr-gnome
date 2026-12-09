@@ -39,6 +39,7 @@ const KEY = 'mb-wallpaper';
 const BAR_KEY = 'bar-border-wallpaper';
 const DASH_KEY = 'dash-border-wallpaper';
 const DIALOG_BTN_KEY = 'dialog-buttons-wallpaper';
+const ACCENT_KEY = 'accent-wallpaper';
 const CLASS_PREFIX = 'obar-mon-';
 
 let obar = null;
@@ -48,6 +49,7 @@ let keyChangedId = 0;
 let barKeyChangedId = 0;
 let dashKeyChangedId = 0;
 let dialogBtnKeyChangedId = 0;
+let accentKeyChangedId = 0;
 let uiAddedId = 0;
 let tagId = 0;
 let monitorsChangedId = 0;
@@ -116,7 +118,7 @@ function enabled(key = KEY) {
     }
 }
 
-const anyEnabled = () => enabled(KEY) || enabled(BAR_KEY) || enabled(DASH_KEY) || enabled(DIALOG_BTN_KEY);
+const anyEnabled = () => enabled(KEY) || enabled(BAR_KEY) || enabled(DASH_KEY) || enabled(DIALOG_BTN_KEY) || enabled(ACCENT_KEY);
 const dialogsTagged = () => enabled(KEY) || enabled(DIALOG_BTN_KEY);
 
 function setMonitorClass(actor, index) {
@@ -325,6 +327,11 @@ export function init(ext) {
             openHyprPaper();
         scheduleReload();
     });
+    accentKeyChangedId = obar._settings.connect(`changed::${ACCENT_KEY}`, () => {
+        if (enabled(ACCENT_KEY))
+            openHyprPaper();
+        scheduleReload();
+    });
     monitorsChangedId = Main.layoutManager.connect('monitors-changed', () => {
         scheduleTag(1000);
         if (anyEnabled())
@@ -384,6 +391,9 @@ export function dispose() {
     if (dialogBtnKeyChangedId && obar?._settings)
         obar._settings.disconnect(dialogBtnKeyChangedId);
     dialogBtnKeyChangedId = 0;
+    if (accentKeyChangedId && obar?._settings)
+        obar._settings.disconnect(accentKeyChangedId);
+    accentKeyChangedId = 0;
     if (uiAddedId)
         Main.layoutManager.uiGroup.disconnect(uiAddedId);
     uiAddedId = 0;
@@ -398,6 +408,20 @@ export function dispose() {
     reloadId = 0;
     closeHyprPaper();
     obar = null;
+}
+
+/**
+ * Menu selection/accent color (quick toggles, sliders, calendar...) from the
+ * wallpaper of the primary monitor, as Open Bar's "mscolor" strings (0-1), or
+ * null when the option is off or Hypr Paper has no colors. Read from Hypr
+ * Paper's "monitor-colors" when the stylesheet is built, so it changes together
+ * with the borders instead of waiting for the auto-theme palette.
+ */
+export function accentColor() {
+    if (!enabled(ACCENT_KEY) || !openHyprPaper())
+        return null;
+    const rgb = colorForMonitor(Main.layoutManager.primaryIndex);
+    return rgb ? rgb.map(v => String(v / 255)) : null;
 }
 
 /** [r, g, b] (0-255) of the wallpaper on monitor index i, or null. */
