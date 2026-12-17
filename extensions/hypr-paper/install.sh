@@ -6,7 +6,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST="$HOME/.local/share/gnome-shell/extensions/$UUID"
 
 mkdir -p "$DEST"
-cp -r "$SRC"/{metadata.json,extension.js,helper.js,prefs.js,stylesheet.css,schemas} "$DEST"/
+cp -r "$SRC"/{metadata.json,extension.js,helper.js,motion.js,prefs.js,stylesheet.css,schemas} "$DEST"/
 glib-compile-schemas "$DEST/schemas"
 mkdir -p "$HOME/Pictures/Wallpapers"
 

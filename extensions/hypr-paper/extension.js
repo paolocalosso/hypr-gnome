@@ -14,6 +14,8 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 
+import {animate, releaseMotion} from './motion.js';
+
 const IMAGE_EXT = /\.(jpe?g|png|webp|bmp|gif|tiff?|avif|jxl|heic)$/i;
 const THUMB_W = 480;            // risoluzione reale delle miniature (HiDPI)
 const THUMB_H = 270;
@@ -391,6 +393,7 @@ class Picker {
         });
 
         const area = Main.layoutManager.monitors[global.display.get_current_monitor()] ?? Main.layoutManager.primaryMonitor;
+        this._area = area;
         this._bin = new St.Bin({
             x: area.x, y: area.y, width: area.width, height: area.height,
             x_align: Clutter.ActorAlign.CENTER,
@@ -775,9 +778,13 @@ class Picker {
         Main.layoutManager.uiGroup.add_child(this._root);
         this._grab = Main.pushModal(this._root, {actionMode: Shell.ActionMode.SYSTEM_MODAL});
         this._root.grab_key_focus();
+        this._root.ease({opacity: 255, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        // Con Hypr Motion attiva il pannello si apre come le finestre (stile, durata e curva di Hypr Motion)
+        this._openAnim = animate(this._panel, this._area, 'open');
+        if (this._openAnim)
+            return;
         this._panel.set_pivot_point(0.5, 0.5);
         this._panel.scale_x = this._panel.scale_y = 0.94;
-        this._root.ease({opacity: 255, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         this._panel.ease({scale_x: 1, scale_y: 1, duration: 260, mode: Clutter.AnimationMode.EASE_OUT_BACK});
     }
 
@@ -785,20 +792,35 @@ class Picker {
         if (this._closing)
             return;
         this._closing = true;
+        this._openAnim?.stop();
+        this._openAnim = null;
         if (this._grab) {
             Main.popModal(this._grab);
             this._grab = null;
+        }
+        // Con Hypr Motion attiva si chiude come le finestre; il velo scuro sfuma nello stesso tempo
+        this._closeAnim = animate(this._panel, this._area, 'close', () => this._finishClose());
+        if (this._closeAnim) {
+            this._root.ease({opacity: 0, duration: this._closeAnim.duration, mode: Clutter.AnimationMode.EASE_IN_CUBIC});
+            return;
         }
         this._panel.ease({scale_x: 0.96, scale_y: 0.96, duration: 160, mode: Clutter.AnimationMode.EASE_IN_QUAD});
         this._root.ease({
             opacity: 0,
             duration: 160,
             mode: Clutter.AnimationMode.EASE_IN_QUAD,
-            onStopped: () => {
-                this._root.destroy();
-                this._onClosed?.();
-            },
+            onStopped: () => this._finishClose(),
         });
+    }
+
+    _finishClose() {
+        this._closeAnim = null;
+        if (!this._root)
+            return;
+        const root = this._root;
+        this._root = null;
+        root.destroy();
+        this._onClosed?.();
     }
 
     destroyNow() {
@@ -807,7 +829,15 @@ class Picker {
             this._grab = null;
         }
         this._closing = true;
-        this._root?.destroy();
+        this._openAnim?.stop();
+        this._openAnim = null;
+        // una chiusura in corso finisce subito (e distrugge il pannello)
+        this._closeAnim?.stop();
+        this._closeAnim = null;
+        // prima null: l'ease della chiusura classica, fermato dal destroy, non deve distruggerlo di nuovo
+        const root = this._root;
+        this._root = null;
+        root?.destroy();
     }
 }
 
@@ -1433,6 +1463,7 @@ export default class HyprPaperExtension extends Extension {
     disable() {
         Main.wm.removeKeybinding('toggle-picker');
         this._picker?.destroyNow();
+        releaseMotion();
         this._picker = null;
         this._fx?.destroy();
         this._fx = null;
