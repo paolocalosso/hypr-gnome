@@ -34,14 +34,17 @@ for a in "$@"; do
 done
 [[ $EUID -ne 0 ]] || { err "non lanciarlo come root: sudo viene chiesto quando serve"; exit 1; }
 
+# Su Ubuntu desktop molti ci sono già: elencarli costa nulla e non dà nulla per scontato.
 APT_USO=(swaybg fuzzel mako-notifier swaylock brightnessctl playerctl wireplumber
-         pipewire-bin wlsunset polkitd
-         xwayland xdg-desktop-portal-gnome xdg-desktop-portal-gtk)
+         pipewire pipewire-bin pipewire-pulse wlsunset polkitd network-manager bluez
+         xwayland xdg-desktop-portal-gnome xdg-desktop-portal-gtk gnome-keyring
+         gsettings-desktop-schemas libglib2.0-bin xdg-utils python3 procps git)
 APT_BUILD=(git gcc clang pkg-config libudev-dev libgbm-dev libxkbcommon-dev libegl1-mesa-dev
            libwayland-dev libinput-dev libdbus-1-dev libsystemd-dev libseat-dev
            libpipewire-0.3-dev libpango1.0-dev libdisplay-info-dev libxcb-cursor-dev)
 
 APT_BARRA=(gcc pkg-config libcairo2-dev libpango1.0-dev libxkbcommon-dev)
+RUST_MIN=1.92
 
 # File di niri compilato a mano → destinazione (dalla documentazione di niri)
 NIRI_FILES=(
@@ -63,8 +66,35 @@ sorgenti() {  # $1 cartella, $2 url, $3 tag
     fi
 }
 
+# cargo c'è ed è abbastanza recente?
+rust_ok() {
+    local v
+    v="$(cargo --version 2>/dev/null | awk '{print $2}')"
+    [[ -n "$v" && "$(printf '%s\n' "$RUST_MIN" "$v" | sort -V | head -1)" == "$RUST_MIN" ]]
+}
+
+# Prima di ogni compilazione, così un Rust mancante si scopre subito.
+prepara_rust() {
+    # rustup lo mette nel PATH solo dal login successivo
+    if ! command -v cargo >/dev/null && [[ -x "$HOME/.cargo/bin/cargo" ]]; then
+        PATH="$HOME/.cargo/bin:$PATH"
+    fi
+    if (( SYSTEM )) && ! command -v cargo >/dev/null; then
+        sudo apt-get install -y cargo
+        hash -r
+    fi
+    rust_ok && return 0
+    if ! command -v cargo >/dev/null; then
+        err "manca Rust: ./install.sh --system, oppure https://rustup.rs"
+    elif command -v rustup >/dev/null; then
+        err "serve Rust $RUST_MIN o successivo: rustup default stable && rustup update"
+    else
+        err "serve Rust $RUST_MIN o successivo, qui c'è $(cargo --version 2>/dev/null): usa https://rustup.rs"
+    fi
+    return 1
+}
+
 compila() {
-    command -v cargo >/dev/null || { err "manca cargo: installa Rust da https://rustup.rs"; exit 1; }
     sudo apt-get install -y "${APT_BUILD[@]}"
     if ! command -v niri >/dev/null; then
         echo "Compilo niri $NIRI_TAG…"
@@ -111,11 +141,24 @@ fi
 if (( SYSTEM )); then
     sudo apt-get update
     sudo apt-get install -y "${APT_USO[@]}"
+    # il profilo energetico: non dove c'è già chi se ne occupa, apt lo toglierebbe
+    if ! command -v powerprofilesctl >/dev/null && ! command -v tlp >/dev/null \
+       && ! command -v tuned-adm >/dev/null; then
+        sudo apt-get install -y power-profiles-daemon || warn "profilo energetico non disponibile"
+    fi
+    # Super+T apre il primo di questi che trova
+    if ! command -v xdg-terminal-exec >/dev/null && ! command -v ptyxis >/dev/null \
+       && ! command -v tabby >/dev/null && ! command -v foot >/dev/null; then
+        sudo apt-get install -y foot
+    fi
+    prepara_rust || exit 1
     if ! command -v niri >/dev/null || ! command -v xwayland-satellite >/dev/null; then compila; fi
 fi
 
 # ── Barra ────────────────────────────────────────────────────────────────────
-if command -v cargo >/dev/null; then
+RUST=0
+if (( SYSTEM )) || prepara_rust; then RUST=1; fi
+if (( RUST )); then
     (( SYSTEM )) && sudo apt-get install -y "${APT_BARRA[@]}"
     echo "Compilo la barra…"
     if ( cd "$QUI/trilands" && cargo build --release --locked ); then
@@ -124,7 +167,7 @@ if command -v cargo >/dev/null; then
         warn "barra non compilata: ./install.sh --system installa le librerie che servono"
     fi
 else
-    warn "manca cargo (https://rustup.rs): la barra non viene compilata"
+    warn "la barra non viene compilata"
 fi
 
 # ── Servizio di Isle ─────────────────────────────────────────────────────────
@@ -133,7 +176,7 @@ fi
 ISLE="$QUI/../extensions/isle"
 if [[ -x "$HOME/.local/bin/isled" ]] || command -v isled >/dev/null; then
     ok "servizio di Isle già installato"
-elif command -v cargo >/dev/null; then
+elif (( RUST )); then
     echo "Compilo il servizio di Isle…"
     if ( cd "$ISLE" && cargo build --release --locked -p isle-daemon ); then
         DATI="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -159,6 +202,25 @@ if [[ "$(readlink -f "$HOME/.config/gtk-4.0")" == "$(readlink -f "$TEMA/gtk-4.0"
     ok "tema GTK già collegato"
 else
     bash "$QUI/../install.sh" --only theme || warn "tema non collegato: ../install.sh --only theme"
+fi
+
+# ── Icone e cursore ──────────────────────────────────────────────────────────
+# Gli stessi di GNOME; li scarica e installa l'installer principale.
+icone_ok() {
+    local n d
+    for n in Tela-circle-nord Qogir-Ubuntu-Dark; do
+        for d in "$HOME/.icons" "$HOME/.local/share/icons" /usr/share/icons; do
+            [[ -d "$d/$n" ]] && continue 2
+        done
+        return 1
+    done
+}
+if icone_ok; then
+    ok "icone e cursore già installati"
+elif (( SYSTEM )); then
+    bash "$QUI/../install.sh" --system --only icons || warn "icone non installate: ../install.sh --system --only icons"
+else
+    warn "mancano le icone Tela-circle o il cursore Qogir → ./install.sh --system"
 fi
 
 mkdir -p "$CONF"
@@ -194,9 +256,12 @@ fi
 ok "configurazione in $CONF"
 
 mancano=()
-for c in niri xwayland-satellite swaybg fuzzel mako swaylock; do
+for c in niri xwayland-satellite swaybg fuzzel mako swaylock wpctl pw-dump wlsunset \
+         brightnessctl playerctl nmcli bluetoothctl gsettings xdg-open; do
     command -v "$c" >/dev/null || mancano+=("$c")
 done
+[[ -x "$QUI/trilands/target/release/trilands" ]] || command -v trilands >/dev/null || mancano+=("trilands (la barra)")
+[[ -x "$HOME/.local/bin/isled" ]] || command -v isled >/dev/null || mancano+=("isled (Isle)")
 if (( ${#mancano[@]} )); then
     warn "mancano: ${mancano[*]} → ./install.sh --system"
 else
