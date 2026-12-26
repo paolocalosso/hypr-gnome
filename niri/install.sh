@@ -139,6 +139,11 @@ if (( DISABLE )); then
 fi
 
 if (( SYSTEM )); then
+    # La password si chiede una volta sola, all'inizio: tra un sudo e l'altro la
+    # compilazione dura più della sua scadenza.
+    sudo -v
+    ( while sleep 60 && kill -0 $$ 2>/dev/null; do sudo -n -v 2>/dev/null || exit 0; done ) &
+    trap 'kill %1 2>/dev/null || true' EXIT
     sudo apt-get update
     sudo apt-get install -y "${APT_USO[@]}"
     # il profilo energetico: non dove c'è già chi se ne occupa, apt lo toglierebbe
