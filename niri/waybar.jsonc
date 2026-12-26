@@ -1,0 +1,17 @@
+// Barra provvisoria a tre isole: il passo 2 la sostituisce con Trilands in Rust.
+{
+    "layer": "top",
+    "position": "top",
+    "margin-top": 6,
+    "margin-left": 10,
+    "margin-right": 10,
+    "modules-left": ["niri/workspaces", "niri/window"],
+    "modules-center": ["clock"],
+    "modules-right": ["tray", "network", "pulseaudio", "battery"],
+    "niri/window": { "max-length": 50 },
+    "clock": { "format": "{:%a %d %b  %H:%M}", "tooltip-format": "<tt>{calendar}</tt>" },
+    "network": { "format-wifi": "{essid}", "format-ethernet": "Rete", "format-disconnected": "Offline" },
+    "pulseaudio": { "format": "Vol {volume}%", "format-muted": "Muto", "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle" },
+    "battery": { "format": "Bat {capacity}%", "format-charging": "Bat {capacity}% +", "states": { "critical": 15 } },
+    "tray": { "spacing": 8 }
+}

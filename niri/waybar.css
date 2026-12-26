@@ -1,0 +1,19 @@
+/* @accent è definito in ~/.config/niri/waybar.css, che importa questo file */
+* {
+    font-family: "Inter", "Ubuntu Sans", sans-serif;
+    font-size: 13px;
+    min-height: 0;
+}
+window#waybar { background: transparent; color: #ebdbb2; }
+.modules-left, .modules-center, .modules-right {
+    background: alpha(#282828, 0.85);
+    border: 2px solid @accent;
+    border-radius: 16px;
+    padding: 2px 8px;
+}
+/* scrivania vuota: niente titolo */
+window#waybar.empty #window { padding: 0; margin: 0; }
+#window, #clock, #tray, #network, #pulseaudio, #battery { padding: 3px 8px; }
+#workspaces button { padding: 1px 7px; color: #a89984; border-radius: 10px; }
+#workspaces button.active { background: alpha(@accent, 0.35); color: #fbf1c7; }
+#battery.critical { color: #fb4934; }

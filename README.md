@@ -37,6 +37,7 @@ Poi logout/login (Wayland carica il codice nuovo delle estensioni solo così).
 | `apps/millnautilus` | file manager a colonne Miller (GTK4/libadwaita) | `millnautilus` |
 | `css/vince_mag-dark-gruvbox` | tema GTK/Shell, accento dallo sfondo di Hypr Paper | `theme`, `theme-root` (sudo) |
 | `css/gdm-custom` | personalizzazione GDM | `gdm` (sudo) |
+| `niri` | prova: sessione niri (Rust) accanto a GNOME, stessi effetti | `niri/install.sh` (a parte) |
 | `wallpapers` | raccolta di sfondi (1920x1080, 1920x1200) | `wallpapers` |
 | (GitHub, vinceliuice) | icone Tela-circle nord e cursori Qogir | `icons` (sudo) |
 
