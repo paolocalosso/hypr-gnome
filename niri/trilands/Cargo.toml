@@ -3,7 +3,7 @@ name = "trilands"
 description = "Barra a tre isole per niri, come le Trilands di Open Bar"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.92" # lo chiede cairo-rs
 license = "GPL-3.0-or-later"
 publish = false
 

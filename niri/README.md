@@ -15,7 +15,7 @@ a GNOME: `Super+Shift+E`, e al login scegli la sessione di prima.
 
 niri non è nei repository Ubuntu: `--system` lo compila dal tag `v26.04` insieme a
 `xwayland-satellite` (app X11), con i sorgenti in `~/.cache/hypr-gnome`. Serve
-[Rust](https://rustup.rs). Se `niri` c'è già, da qualunque fonte, usa quello.
+[Rust](https://rustup.rs) 1.92 o successivo. Se `niri` c'è già, da qualunque fonte, usa quello.
 
 ## Cosa c'è
 
