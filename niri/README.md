@@ -6,7 +6,7 @@ e bordi nativi e niente title bar. Si installa **accanto** a GNOME.
 
 ```bash
 cd niri
-./install.sh --system   # la prima volta: pacchetti apt e niri compilato (sudo)
+./install.sh --system   # la prima volta, e quando servono pacchetti nuovi (sudo)
 ./install.sh            # poi basta questo: barra e configurazione
 ```
 
@@ -14,8 +14,9 @@ Poi esci dalla sessione e, al login, scegli **Niri** dall'ingranaggio. Per torna
 a GNOME: `Super+Shift+E`, e al login scegli la sessione di prima.
 
 niri non è nei repository Ubuntu: `--system` lo compila dal tag `v26.04` insieme a
-`xwayland-satellite` (app X11), con i sorgenti in `~/.cache/hypr-gnome`. Serve
-[Rust](https://rustup.rs) 1.92 o successivo. Se `niri` c'è già, da qualunque fonte, usa quello.
+`xwayland-satellite` (app X11), con i sorgenti in `~/.cache/hypr-gnome`. Installa
+anche ciò che manca: pacchetti, icone, cursore e Rust (serve 1.92 o successivo). Provato
+da zero su Ubuntu 26.10: circa 20 minuti con 4 core, quasi tutti per compilare. Se `niri` c'è già, da qualunque fonte, usa quello.
 
 ## Cosa c'è
 
