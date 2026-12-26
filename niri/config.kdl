@@ -25,6 +25,12 @@ input {
     }
 }
 
+// Cursore del tema (come css/vince_mag-dark-gruvbox/gtk-3.0/settings.ini)
+cursor {
+    xcursor-theme "Qogir-Ubuntu-Dark"
+    xcursor-size 18
+}
+
 // ── Disposizione, bordi, ombre (al posto di Rounded Window Corners) ──────────
 layout {
     gaps 10
@@ -44,7 +50,7 @@ layout {
         width 2
         // predefinito del tema; colors.kdl lo cambia con quello dello sfondo
         active-color "#83a598"
-        inactive-color "#50494580"
+        inactive-color "#474e4899"
         urgent-color "#fb4934"
     }
     shadow {
@@ -55,6 +61,14 @@ layout {
         color "#00000080"
         inactive-color "#00000050"
     }
+}
+
+// ── Tiling disattivato ───────────────────────────────────────────────────────
+// Ogni finestra si apre libera, come in GNOME. Per tornare alle colonne, in
+// local.kdl: window-rule { open-floating false; }
+// Super+V affianca (o libera) la sola finestra attiva.
+window-rule {
+    open-floating true
 }
 
 // ── Blur (al posto di Blur My Shell) ─────────────────────────────────────────
@@ -71,7 +85,8 @@ window-rule {
     clip-to-geometry true
     draw-border-with-background false
     popups {
-        geometry-corner-radius 12
+        // il raggio dei menù GTK 4 nel tema
+        geometry-corner-radius 25
         background-effect { blur true; }
     }
 }
@@ -87,18 +102,9 @@ window-rule {
     background-effect { blur true; }
 }
 
-// Le libere stanno sopra le altre: blur vero di ciò che c'è sotto.
-// È sperimentale: sparisce durante apertura e chiusura.
-window-rule {
-    match is-floating=true
-    background-effect { xray false; }
-}
-
-// Picture-in-picture
-window-rule {
-    match title="^Picture[- ]in[- ][Pp]icture$"
-    open-floating true
-}
+// Per il blur vero, che mostra anche le finestre sotto, aggiungi in local.kdl:
+//   window-rule { background-effect { xray false; } }
+// Costa di più e in niri è sperimentale: sparisce in apertura e chiusura.
 
 // Launcher (fuzzel): il raggio è lo stesso di fuzzel.ini
 layer-rule {
@@ -169,61 +175,60 @@ binds {
     Mod+T hotkey-overlay-title="Terminale" { spawn-sh "for t in xdg-terminal-exec ptyxis tabby foot; do command -v $t >/dev/null && exec $t; done"; }
     Mod+D hotkey-overlay-title="Launcher" { spawn-sh "exec fuzzel --config ~/.config/niri/fuzzel.ini"; }
     Mod+E hotkey-overlay-title="File" { spawn-sh "exec xdg-open ~"; }
-    Super+Alt+L hotkey-overlay-title="Blocca lo schermo" { spawn "swaylock" "-f" "-c" "282828"; }
+    Super+Alt+L hotkey-overlay-title="Blocca lo schermo" { spawn "swaylock" "-f" "-c" "1b1d1c"; }
 
     Mod+Q repeat=false { close-window; }
     Mod+O repeat=false { toggle-overview; }
 
+    // frecce: finestra più vicina in quella direzione
     Mod+Left  { focus-column-left; }
     Mod+Right { focus-column-right; }
-    Mod+Up    { focus-window-or-workspace-up; }
-    Mod+Down  { focus-window-or-workspace-down; }
-    Mod+Ctrl+Left  { move-column-left; }
-    Mod+Ctrl+Right { move-column-right; }
-    Mod+Ctrl+Up    { move-window-up-or-to-workspace-up; }
-    Mod+Ctrl+Down  { move-window-down-or-to-workspace-down; }
+    Mod+Up    { focus-window-up; }
+    Mod+Down  { focus-window-down; }
+    // aggancio a metà schermo (AFFIANCA lo definisce ~/.config/niri/config.kdl)
+    Mod+Ctrl+Left  { spawn-sh "exec \"$AFFIANCA\" sinistra"; }
+    Mod+Ctrl+Right { spawn-sh "exec \"$AFFIANCA\" destra"; }
+    Mod+Ctrl+Up    { spawn-sh "exec \"$AFFIANCA\" alto"; }
+    Mod+Ctrl+Down  { spawn-sh "exec \"$AFFIANCA\" basso"; }
+    Mod+C          { center-window; }
     Mod+Shift+Left  { focus-monitor-left; }
     Mod+Shift+Right { focus-monitor-right; }
-    Mod+Shift+Ctrl+Left  { move-column-to-monitor-left; }
-    Mod+Shift+Ctrl+Right { move-column-to-monitor-right; }
+    Mod+Shift+Ctrl+Left  { move-window-to-monitor-left; }
+    Mod+Shift+Ctrl+Right { move-window-to-monitor-right; }
 
     Mod+Page_Up   { focus-workspace-up; }
     Mod+Page_Down { focus-workspace-down; }
-    Mod+Ctrl+Page_Up   { move-column-to-workspace-up; }
-    Mod+Ctrl+Page_Down { move-column-to-workspace-down; }
+    Mod+Ctrl+Page_Up   { move-window-to-workspace-up; }
+    Mod+Ctrl+Page_Down { move-window-to-workspace-down; }
     Mod+WheelScrollDown cooldown-ms=150 { focus-workspace-down; }
     Mod+WheelScrollUp   cooldown-ms=150 { focus-workspace-up; }
-    Mod+Shift+WheelScrollDown { focus-column-right; }
-    Mod+Shift+WheelScrollUp   { focus-column-left; }
 
     Mod+1 { focus-workspace 1; }
     Mod+2 { focus-workspace 2; }
     Mod+3 { focus-workspace 3; }
     Mod+4 { focus-workspace 4; }
     Mod+5 { focus-workspace 5; }
-    Mod+Ctrl+1 { move-column-to-workspace 1; }
-    Mod+Ctrl+2 { move-column-to-workspace 2; }
-    Mod+Ctrl+3 { move-column-to-workspace 3; }
-    Mod+Ctrl+4 { move-column-to-workspace 4; }
-    Mod+Ctrl+5 { move-column-to-workspace 5; }
+    Mod+Ctrl+1 { move-window-to-workspace 1; }
+    Mod+Ctrl+2 { move-window-to-workspace 2; }
+    Mod+Ctrl+3 { move-window-to-workspace 3; }
+    Mod+Ctrl+4 { move-window-to-workspace 4; }
+    Mod+Ctrl+5 { move-window-to-workspace 5; }
 
-    Mod+BracketLeft  { consume-or-expel-window-left; }
-    Mod+BracketRight { consume-or-expel-window-right; }
-    Mod+R { switch-preset-column-width; }
-    Mod+F { maximize-column; }
-    Mod+M { maximize-window-to-edges; }
+    // massimizza e ripristina, restando libera
+    Mod+F { spawn-sh "exec \"$AFFIANCA\" pieno"; }
     Mod+Shift+F { fullscreen-window; }
-    Mod+C { center-column; }
-    Mod+Minus { set-column-width "-10%"; }
-    Mod+Equal { set-column-width "+10%"; }
+    Mod+R { switch-preset-window-width; }
+    Mod+Minus { set-window-width "-10%"; }
+    Mod+Equal { set-window-width "+10%"; }
     Mod+Shift+Minus { set-window-height "-10%"; }
     Mod+Shift+Equal { set-window-height "+10%"; }
     Mod+V       { toggle-window-floating; }
     Mod+Shift+V { switch-focus-between-floating-and-tiling; }
 
-    XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05+ -l 1.0"; }
-    XF86AudioLowerVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05-"; }
-    XF86AudioMute        allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"; }
+    // USR1: la barra rilegge il volume
+    XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05+ -l 1.0; pkill -USR1 -x trilands"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05-; pkill -USR1 -x trilands"; }
+    XF86AudioMute        allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle; pkill -USR1 -x trilands"; }
     XF86AudioMicMute     allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"; }
     XF86AudioPlay allow-when-locked=true { spawn "playerctl" "play-pause"; }
     XF86AudioNext allow-when-locked=true { spawn "playerctl" "next"; }

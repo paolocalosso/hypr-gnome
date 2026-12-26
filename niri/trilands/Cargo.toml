@@ -1,0 +1,25 @@
+[package]
+name = "trilands"
+description = "Barra a tre isole per niri, come le Trilands di Open Bar"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+calloop = { version = "0.14", features = ["signals"] }
+cairo-rs = { version = "0.22", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock", "unstable-locales"] }
+niri-ipc = "=26.4.0"
+pango = { version = "0.22", default-features = false }
+pangocairo = { version = "0.22", default-features = false }
+smithay-client-toolkit = { version = "0.21", default-features = false, features = ["calloop"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = true
+panic = "abort"

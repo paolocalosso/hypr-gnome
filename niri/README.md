@@ -7,7 +7,7 @@ e bordi nativi e niente title bar. Si installa **accanto** a GNOME.
 ```bash
 cd niri
 ./install.sh --system   # la prima volta: pacchetti apt e niri compilato (sudo)
-./install.sh            # poi basta questo: solo la configurazione
+./install.sh            # poi basta questo: barra e configurazione
 ```
 
 Poi esci dalla sessione e, al login, scegli **Niri** dall'ingranaggio. Per tornare
@@ -26,11 +26,34 @@ niri non è nei repository Ubuntu: `--system` lo compila dal tag `v26.04` insiem
 | Rounded Window Corners | raggio 18, bordo 2 px, ombra |
 | Blur My Shell | terminali, file manager, menù, launcher |
 | Hypr Paper | sfondo e colore già scelti in GNOME, letti all'avvio |
-| Open Bar Trilands | provvisorio: waybar a tre isole |
+| Open Bar Trilands | `trilands/`, barra in Rust con le misure e i colori presi da Open Bar |
+| Tema `css/vince_mag-dark-gruvbox` | app GTK, menù col blur, barra, launcher, notifiche, cursore |
 | Launchpad Search | provvisorio: fuzzel |
 
 I valori sono quelli **predefiniti** delle estensioni: se in GNOME li hai cambiati,
 riportali in `config.kdl`.
+
+## Finestre
+
+Il tiling è disattivato: ogni finestra si apre libera. Senza title bar si spostano
+con **`Super` + trascina** e si ridimensionano con **`Super` + tasto destro**. Per
+riavere le colonne, in `~/.config/niri/local.kdl`:
+`window-rule { open-floating false; }`.
+
+`Super+F` massimizza tenendo la finestra libera. Il massimizza dell'app (doppio
+clic sulla headerbar) usa invece quello di niri, che la mette sotto a tutte le
+finestre libere.
+
+## Barra
+
+Tre isole col colore dello sfondo: workspace e titolo, orologio, rete / volume /
+batteria. Clic o rotella sui punti cambiano workspace; sul volume, clic = muto e
+rotella = ±5%. Il blur segue la forma delle isole.
+
+Se Open Bar è impostata su Trilands o Islands, `sessione.py` ne copia altezza,
+margine, bordo, raggi (anche per zona), colori, trasparenza e font in
+`~/.config/niri/trilands.conf`; altrimenti valgono i colori del tema. Il file viene
+riscritto a ogni avvio: i valori si cambiano da Open Bar in GNOME.
 
 ## Title bar
 
@@ -51,10 +74,11 @@ riportali in `config.kdl`.
 |---|---|
 | `Super+T` / `Super+D` / `Super+E` | terminale / launcher / file |
 | `Super+Q` | chiudi |
-| `Super+frecce` | cambia finestra (`+Ctrl` la sposta) |
-| `Super+F` / `Super+M` | colonna a tutta larghezza / massimizza |
-| `Super+R` | larghezza ⅓, ½, ⅔ |
-| `Super+V` | finestra libera ↔ affiancata |
+| `Super+frecce` | finestra più vicina |
+| `Super+Ctrl+frecce` | aggancia a metà schermo; ripetuto, ripristina |
+| `Super+F` | massimizza / ripristina |
+| `Super+C` | centra |
+| `Super+V` | affianca o libera questa finestra |
 | `Super+O` | panoramica |
 | `Super+1…5` | workspace |
 | `Super+Shift+?` | elenco completo |
@@ -64,7 +88,9 @@ riportali in `config.kdl`.
 - `config.kdl` — tutta la configurazione, uguale su ogni PC
 - `sessione.py` — all'avvio: colore, sfondo, barra, notifiche. Rilancialo a mano
   per riavviarli
-- `waybar.jsonc`, `waybar.css`, `fuzzel.ini` — barra e launcher
+- `trilands/` — la barra (`cargo test` per le prove)
+- `affianca.py` — aggancio ai lati e massimizza
+- `fuzzel.ini` — launcher
 - `~/.config/niri/local.kdl` — monitor, scala e gusti di questo PC; vince su tutto
 
 niri ricarica la configurazione a ogni salvataggio. Se qualcosa non va:
@@ -75,9 +101,10 @@ niri ricarica la configurazione a ogni salvataggio. Se qualcosa non va:
 - Niente riduzione a icona.
 - Un solo colore di bordo per tutti i monitor (Hypr Paper ne ha uno per monitor).
 - Lo sfondo si cambia ancora da GNOME.
-- Il blur mostra lo sfondo, non le finestre sotto (è quello leggero). Le finestre
-  libere hanno quello vero, sperimentale: sparisce durante apertura e chiusura.
-- La barra non ha blur: niri sfocherebbe anche gli spazi tra le isole.
+- Il blur delle finestre mostra lo sfondo, non le finestre sotto (è quello leggero).
+  In `config.kdl` c'è come avere quello vero, che niri dà per sperimentale.
+- Nei menù GTK con la freccia il blur sporge un poco sopra il menù.
+- La barra non ha le icone delle app (tray), né menù, né Global Menu, e non si nasconde.
 - Nessun agente per le password di sistema (polkit) né impostazioni rapide.
 
 ## Togliere
@@ -92,5 +119,5 @@ sudo rm /usr/local/bin/{niri,niri-session,xwayland-satellite} \
         /etc/systemd/user/{niri.service,niri-shutdown.target}
 ```
 
-L'installer ferma i servizi utente di waybar e mako (`systemctl --user mask`), che
-su Ubuntu partirebbero anche in GNOME; `--disable` li riattiva.
+L'installer ferma il servizio utente di mako (`systemctl --user mask`), che su Ubuntu
+partirebbe anche in GNOME; `--disable` lo riattiva.

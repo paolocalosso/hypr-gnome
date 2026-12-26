@@ -22,6 +22,7 @@ QUI = Path(__file__).resolve().parent
 CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "niri"
 DATI = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 HYPR_PAPER = DATI / "gnome-shell/extensions/hypr-paper@oprtorino.net/schemas"
+OPEN_BAR = DATI / "gnome-shell/extensions/openbar@neuromorph/schemas"
 ACCENTO = (131, 165, 152)  # #83a598
 
 
@@ -34,7 +35,11 @@ def gsettings(schema, chiave, schemadir=None):
     try:
         r = subprocess.run(cmd + ["get", schema, chiave],
                            capture_output=True, text=True, timeout=5)
-        return str(ast.literal_eval(r.stdout.strip())) if r.returncode == 0 else ""
+        if r.returncode:
+            return ""
+        testo = r.stdout.strip()
+        testo = {"true": "True", "false": "False"}.get(testo, testo)
+        return str(ast.literal_eval(testo.removeprefix("@as ")))
     except (OSError, subprocess.TimeoutExpired, ValueError, SyntaxError):
         return ""
 
@@ -70,6 +75,36 @@ def scrivi(percorso, testo):
     tmp.replace(percorso)
 
 
+def stile_barra(hexa):
+    """Le misure e i colori di Open Bar, se è configurata a Trilands o Islands;
+    altrimenti bastano i predefiniti della barra (tema vince_mag-dark-gruvbox)."""
+    righe = ["# Scritto da sessione.py (Open Bar + colore dello sfondo)", f"accento=#{hexa}"]
+
+    def leggi(chiave):
+        return gsettings("org.gnome.shell.extensions.openbar", chiave, OPEN_BAR)
+
+    def colore(chiave):
+        try:
+            return "#%02x%02x%02x" % tuple(
+                max(0, min(255, round(float(x) * 255))) for x in ast.literal_eval(leggi(chiave)))
+        except (ValueError, SyntaxError, TypeError):
+            return ""
+
+    if leggi("bartype") in ("Trilands", "Islands"):
+        coppie = [("altezza", leggi("height")), ("margine", leggi("margin")),
+                  ("bordo", leggi("bwidth")), ("raggio", leggi("bradius")),
+                  ("sfondo", colore("iscolor")), ("sfondo-alfa", leggi("isalpha")),
+                  ("testo", colore("fgcolor")), ("evidenza", colore("trihcolor")),
+                  ("evidenza-alfa", leggi("trihalpha")), ("font", leggi("font"))]
+        if leggi("tri-radius-custom") == "True":
+            for qui, la in (("sinistra", "left"), ("centro", "center"), ("destra", "right")):
+                raggi = [leggi(f"tri-radius-{la}-{a}") for a in ("tl", "tr", "br", "bl")]
+                if all(raggi):
+                    coppie.append((f"raggi-{qui}", ",".join(raggi)))
+        righe += [f"{k}={v}" for k, v in coppie if v]
+    return "\n".join(righe) + "\n"
+
+
 def scrivi_colori(rgb):
     hexa = "%02x%02x%02x" % rgb
     CONF.mkdir(parents=True, exist_ok=True)
@@ -77,8 +112,7 @@ def scrivi_colori(rgb):
            "// Scritto da sessione.py: colore d'accento dello sfondo.\n"
            f'layout {{\n    border {{ active-color "#{hexa}"; }}\n'
            f'    insert-hint {{ color "#{hexa}80"; }}\n}}\n')
-    scrivi(CONF / "waybar.css",
-           f'@define-color accent #{hexa};\n@import url("{QUI / "waybar.css"}");\n')
+    scrivi(CONF / "trilands.conf", stile_barra(hexa))
     scrivi(CONF / "fuzzel.ini",
            f'include={QUI / "fuzzel.ini"}\n[colors]\nborder={hexa}ff\n')
     return hexa
@@ -130,12 +164,18 @@ def sfondi(schermi):
     return scelti
 
 
+def trova_barra():
+    """trilands compilata da install.sh: nel repository, o nel PATH."""
+    qui = QUI / "trilands/target/release/trilands"
+    return str(qui) if qui.exists() else "trilands"
+
+
 def avvia(*cmd):
     """Sostituisce l'eventuale copia già in esecuzione."""
     if not shutil.which(cmd[0]):
         print(f"sessione: manca {cmd[0]}", file=sys.stderr)
         return
-    subprocess.run(["pkill", "-u", str(os.getuid()), "-x", cmd[0]], check=False)
+    subprocess.run(["pkill", "-u", str(os.getuid()), "-x", Path(cmd[0]).name], check=False)
     subprocess.Popen(cmd, start_new_session=True, stdin=subprocess.DEVNULL)
 
 
@@ -148,10 +188,10 @@ def main():
     args = []
     for nome, img in sfondi(monitor()).items():
         args += ["-o", nome, "-m", "fill", "-i", str(img)]
-    avvia("swaybg", *(args or ["-c", "282828"]))
-    avvia("waybar", "-c", str(QUI / "waybar.jsonc"), "-s", str(CONF / "waybar.css"))
-    avvia("mako", "--border-color", f"#{hexa}", "--background-color", "#282828e6",
-          "--text-color", "#ebdbb2", "--border-radius", "14", "--border-size", "2",
+    avvia("swaybg", *(args or ["-c", "1b1d1c"]))
+    avvia(trova_barra())
+    avvia("mako", "--border-color", f"#{hexa}", "--background-color", "#1b1d1ce6",
+          "--text-color", "#e3e2be", "--border-radius", "14", "--border-size", "2",
           "--default-timeout", "6000")
 
 

@@ -2,7 +2,7 @@
 #
 # hypr-gnome su niri — installa la sessione di prova accanto a GNOME.
 #
-#   ./install.sh            solo la configurazione in ~/.config/niri (niente sudo)
+#   ./install.sh            barra, tema e configurazione (niente sudo)
 #   ./install.sh --system   prima i pacchetti apt e, se manca, niri compilato
 #                           dai sorgenti (sudo; la compilazione è lunga)
 #   ./install.sh --disable  mette da parte la configurazione (non cancella nulla)
@@ -34,11 +34,13 @@ for a in "$@"; do
 done
 [[ $EUID -ne 0 ]] || { err "non lanciarlo come root: sudo viene chiesto quando serve"; exit 1; }
 
-APT_USO=(swaybg waybar fuzzel mako-notifier swaylock brightnessctl playerctl wireplumber
+APT_USO=(swaybg fuzzel mako-notifier swaylock brightnessctl playerctl wireplumber
          xwayland xdg-desktop-portal-gnome xdg-desktop-portal-gtk)
 APT_BUILD=(git gcc clang pkg-config libudev-dev libgbm-dev libxkbcommon-dev libegl1-mesa-dev
            libwayland-dev libinput-dev libdbus-1-dev libsystemd-dev libseat-dev
            libpipewire-0.3-dev libpango1.0-dev libdisplay-info-dev libxcb-cursor-dev)
+
+APT_BARRA=(gcc pkg-config libcairo2-dev libpango1.0-dev)
 
 # File di niri compilato a mano → destinazione (dalla documentazione di niri)
 NIRI_FILES=(
@@ -87,12 +89,12 @@ compila() {
     fi
 }
 
-# I pacchetti Ubuntu di waybar e mako abilitano un servizio utente che partirebbe
-# anche in GNOME: qui li avvia sessione.py, solo dentro niri.
+# Il pacchetto Ubuntu di mako abilita un servizio utente che partirebbe anche in
+# GNOME: qui lo avvia sessione.py, solo dentro niri.
 servizi() {  # mask | unmask
     command -v systemctl >/dev/null || return 0
-    systemctl --user "$1" waybar.service mako.service >/dev/null 2>&1 \
-        || warn "non riuscito: systemctl --user $1 waybar.service mako.service"
+    systemctl --user "$1" mako.service >/dev/null 2>&1 \
+        || warn "non riuscito: systemctl --user $1 mako.service"
 }
 
 nostro() { [[ -f "$CONF/config.kdl" ]] && grep -qF "$FIRMA" "$CONF/config.kdl"; }
@@ -109,6 +111,30 @@ if (( SYSTEM )); then
     sudo apt-get update
     sudo apt-get install -y "${APT_USO[@]}"
     if ! command -v niri >/dev/null || ! command -v xwayland-satellite >/dev/null; then compila; fi
+fi
+
+# ── Barra ────────────────────────────────────────────────────────────────────
+if command -v cargo >/dev/null; then
+    (( SYSTEM )) && sudo apt-get install -y "${APT_BARRA[@]}"
+    echo "Compilo la barra…"
+    if ( cd "$QUI/trilands" && cargo build --release --locked ); then
+        ok "barra compilata"
+    else
+        warn "barra non compilata: ./install.sh --system installa le librerie che servono"
+    fi
+else
+    warn "manca cargo (https://rustup.rs): la barra non viene compilata"
+fi
+
+# ── Tema ─────────────────────────────────────────────────────────────────────
+# Le app GTK leggono il tema da ~/.config/gtk-*: lo collega l'installer principale
+# (con backup di quello che c'era). Vale anche per GNOME.
+TEMA="$QUI/../css/vince_mag-dark-gruvbox"
+if [[ "$(readlink -f "$HOME/.config/gtk-4.0")" == "$(readlink -f "$TEMA/gtk-4.0")" \
+   && "$(readlink -f "$HOME/.config/gtk-3.0")" == "$(readlink -f "$TEMA/gtk-3.0")" ]]; then
+    ok "tema GTK già collegato"
+else
+    bash "$QUI/../install.sh" --only theme || warn "tema non collegato: ../install.sh --only theme"
 fi
 
 mkdir -p "$CONF"
@@ -133,6 +159,7 @@ $FIRMA: non modificarlo, usa local.kdl.
 include "$QUI/config.kdl"
 include "colors.kdl"
 include "local.kdl"
+environment { AFFIANCA "$QUI/affianca.py"; }
 spawn-at-startup "$QUI/sessione.py"
 EOF
 servizi mask
@@ -143,7 +170,7 @@ fi
 ok "configurazione in $CONF"
 
 mancano=()
-for c in niri xwayland-satellite swaybg waybar fuzzel mako swaylock; do
+for c in niri xwayland-satellite swaybg fuzzel mako swaylock; do
     command -v "$c" >/dev/null || mancano+=("$c")
 done
 if (( ${#mancano[@]} )); then
