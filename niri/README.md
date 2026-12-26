@@ -28,6 +28,8 @@ niri non è nei repository Ubuntu: `--system` lo compila dal tag `v26.04` insiem
 | Hypr Paper | sfondo e colore già scelti in GNOME, letti all'avvio |
 | Open Bar Trilands | `trilands/`, barra in Rust con le misure e i colori presi da Open Bar |
 | Tema `css/vince_mag-dark-gruvbox` | app GTK, menù col blur, barra, launcher, notifiche, cursore |
+| AppIndicator | icone e menù delle app nella barra |
+| Isle | musica, timer, promemoria e calendario sotto l'orologio |
 | Launchpad Search | provvisorio: fuzzel |
 
 I valori sono quelli **predefiniti** delle estensioni: se in GNOME li hai cambiati,
@@ -46,14 +48,33 @@ finestre libere.
 
 ## Barra
 
-Tre isole col colore dello sfondo: workspace e titolo, orologio, rete / volume /
-batteria. Clic o rotella sui punti cambiano workspace; sul volume, clic = muto e
+Tre isole col colore dello sfondo: workspace e titolo, orologio con Isle, icone
+delle app / rete / volume / batteria. Clic o rotella sui punti cambiano workspace; sul volume, clic = muto e
 rotella = ±5%. Il blur segue la forma delle isole.
 
 Se Open Bar è impostata su Trilands o Islands, `sessione.py` ne copia altezza,
 margine, bordo, raggi (anche per zona), colori, trasparenza e font in
 `~/.config/niri/trilands.conf`; altrimenti valgono i colori del tema. Il file viene
 riscritto a ogni avvio: i valori si cambiano da Open Bar in GNOME.
+
+**Icone delle app** (pCloud, Telegram…): clic sinistro apre l'app, o il menù se non
+ha altro; clic destro il menù; rotella e clic centrale vanno all'app. I sottomenù si
+aprono sul posto. Le icone vengono dal tema scelto in GNOME.
+
+## Isle
+
+La pillola al centro mostra il brano in riproduzione e il timer. Si apre passandoci
+sopra col puntatore, con un clic o con `Super+I`; aperta col clic o da tastiera resta
+finché non clicchi fuori o premi `Esc`.
+
+- **Musica**: copertina, posizione, comandi e la riga del testo. I testi si cercano su
+  LRCLIB, quindi titolo e artista vanno in rete: si spegne dalle preferenze di Isle.
+- **Timer**: lavoro e pausa; le durate si cambiano a timer fermo, anche con la rotella.
+- **Promemoria** e **Calendario**: scrivi e premi `Invio` (`Cena 20:30` prende l'ora).
+- `Tab` o la rotella sulle linguette cambiano pagina.
+
+I dati li tiene `isled`, lo stesso servizio di Isle in GNOME: sono gli stessi nelle due
+sessioni. Apertura (al passaggio o al clic), ritardo e testi seguono le preferenze di Isle.
 
 ## Title bar
 
@@ -79,6 +100,7 @@ riscritto a ogni avvio: i valori si cambiano da Open Bar in GNOME.
 | `Super+F` | massimizza / ripristina |
 | `Super+C` | centra |
 | `Super+V` | affianca o libera questa finestra |
+| `Super+I` | apre / chiude Isle |
 | `Super+O` | panoramica |
 | `Super+1…5` | workspace |
 | `Super+Shift+?` | elenco completo |
@@ -103,8 +125,12 @@ niri ricarica la configurazione a ogni salvataggio. Se qualcosa non va:
 - Lo sfondo si cambia ancora da GNOME.
 - Il blur delle finestre mostra lo sfondo, non le finestre sotto (è quello leggero).
   In `config.kdl` c'è come avere quello vero, che niri dà per sperimentale.
-- Nei menù GTK con la freccia il blur sporge un poco sopra il menù.
-- La barra non ha le icone delle app (tray), né menù, né Global Menu, e non si nasconde.
+- I menù hanno il blur solo nelle app con GTK 4.24 o successivo: sono loro a dire a niri
+  quale sagoma sfocare. Gli altri restano senza.
+- Di Isle mancano appunti, assistente vocale, scaffale dei file, chiamate, uso delle app
+  e notifiche. Appunti e assistente, per sicurezza, `isled` li concede solo a GNOME Shell.
+- Il calendario mostra gli eventi creati in Isle, non quelli degli account online.
+- La barra non ha Global Menu e non si nasconde.
 - Nessun agente per le password di sistema (polkit) né impostazioni rapide.
 
 ## Togliere

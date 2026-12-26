@@ -20,6 +20,14 @@ pub struct Stile {
     pub urgente: Colore,
     pub font: String,
     pub blur: bool,
+    /// Tema delle icone delle app.
+    pub icone: String,
+    pub isle: bool,
+    /// Isle si apre col puntatore sopra, dopo tanti millisecondi; se no, col clic.
+    pub isle_al_passaggio: bool,
+    pub isle_ritardo: f64,
+    /// Cerca i testi delle canzoni in rete.
+    pub isle_testi: bool,
 }
 
 impl Default for Stile {
@@ -39,6 +47,11 @@ impl Default for Stile {
             urgente: esa(0xfb4934),
             font: "Sans Bold 10".into(),
             blur: true,
+            icone: "Tela-circle-nord".into(),
+            isle: true,
+            isle_al_passaggio: true,
+            isle_ritardo: 120.0,
+            isle_testi: true,
         }
     }
 }
@@ -106,6 +119,11 @@ impl Stile {
                 "evidenza-alfa" => metti(&mut s.evidenza_alfa, numero(v, 1.0), riga),
                 "font" => s.font = v.to_owned(),
                 "blur" => s.blur = v != "no",
+                "icone" => s.icone = v.to_owned(),
+                "isle" => s.isle = v != "no",
+                "isle-apri" => s.isle_al_passaggio = v != "clic",
+                "isle-ritardo" => metti(&mut s.isle_ritardo, numero(v, 1000.0), riga),
+                "isle-testi" => s.isle_testi = v != "no",
                 _ => eprintln!("trilands: chiave sconosciuta: {k}"),
             }
         }

@@ -84,11 +84,6 @@ window-rule {
     geometry-corner-radius 18
     clip-to-geometry true
     draw-border-with-background false
-    popups {
-        // il raggio dei menù GTK 4 nel tema
-        geometry-corner-radius 25
-        background-effect { blur true; }
-    }
 }
 
 // Finestre semitrasparenti col blur dietro: terminali e file manager.
@@ -173,6 +168,7 @@ binds {
     Mod+Shift+Slash { show-hotkey-overlay; }
 
     Mod+T hotkey-overlay-title="Terminale" { spawn-sh "for t in xdg-terminal-exec ptyxis tabby foot; do command -v $t >/dev/null && exec $t; done"; }
+    Mod+I hotkey-overlay-title="Isle" { spawn-sh "pkill -USR2 -x trilands"; }
     Mod+D hotkey-overlay-title="Launcher" { spawn-sh "exec fuzzel --config ~/.config/niri/fuzzel.ini"; }
     Mod+E hotkey-overlay-title="File" { spawn-sh "exec xdg-open ~"; }
     Super+Alt+L hotkey-overlay-title="Blocca lo schermo" { spawn "swaylock" "-f" "-c" "1b1d1c"; }
@@ -225,7 +221,7 @@ binds {
     Mod+V       { toggle-window-floating; }
     Mod+Shift+V { switch-focus-between-floating-and-tiling; }
 
-    // USR1: la barra rilegge il volume
+    // USR1: la barra rilegge il volume (USR2, più su, apre Isle)
     XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05+ -l 1.0; pkill -USR1 -x trilands"; }
     XF86AudioLowerVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05-; pkill -USR1 -x trilands"; }
     XF86AudioMute        allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle; pkill -USR1 -x trilands"; }

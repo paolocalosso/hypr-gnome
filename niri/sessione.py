@@ -23,6 +23,7 @@ CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "nir
 DATI = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 HYPR_PAPER = DATI / "gnome-shell/extensions/hypr-paper@oprtorino.net/schemas"
 OPEN_BAR = DATI / "gnome-shell/extensions/openbar@neuromorph/schemas"
+ISLE = DATI / "gnome-shell/extensions/isle@zickrian.github.io/schemas"
 ACCENTO = (131, 165, 152)  # #83a598
 
 
@@ -102,7 +103,19 @@ def stile_barra(hexa):
                 if all(raggi):
                     coppie.append((f"raggi-{qui}", ",".join(raggi)))
         righe += [f"{k}={v}" for k, v in coppie if v]
-    return "\n".join(righe) + "\n"
+    return "\n".join(righe + stile_isle()) + "\n"
+
+
+def stile_isle():
+    """Le scelte già fatte nelle preferenze di Isle, e il tema di icone."""
+    def leggi(chiave):
+        return gsettings("org.gnome.shell.extensions.isle", chiave, ISLE)
+
+    icone = gsettings("org.gnome.desktop.interface", "icon-theme")
+    coppie = [("icone", icone), ("isle-ritardo", leggi("hover-delay")),
+              ("isle-apri", "clic" if leggi("open-on") == "click" else ""),
+              ("isle-testi", "no" if leggi("lyrics-online") == "False" else "")]
+    return [f"{k}={v}" for k, v in coppie if v]
 
 
 def scrivi_colori(rgb):

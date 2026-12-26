@@ -1,35 +1,47 @@
 //! Barra a tre isole per niri. Disegna in memoria condivisa, senza GPU né
 //! toolkit, e si sveglia solo quando cambia qualcosa.
 //!
-//! SIGUSR1: rilegge il volume (lo mandano le scorciatoie in config.kdl).
+//! SIGUSR1: rilegge il volume; SIGUSR2: apre o chiude Isle sullo schermo attivo
+//! (li mandano le scorciatoie in config.kdl).
 
+mod bus;
 mod disegno;
+mod icone;
+mod isle;
+mod pagine;
+mod pannello;
 mod sistema;
 mod stile;
 
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use calloop::channel::{self, Channel, Sender};
 use calloop::signals::{Signal, Signals};
 use calloop::timer::{TimeoutAction, Timer};
-use calloop::{EventLoop, LoopSignal};
-use chrono::{Local, Locale, Timelike};
+use calloop::{EventLoop, LoopHandle, LoopSignal, RegistrationToken};
+use chrono::{Datelike, Local, Locale, Months, NaiveDate, Timelike};
 use niri_ipc::state::{EventStreamState, EventStreamStatePart};
 use niri_ipc::{Action, Event, Request, WorkspaceReferenceArg, socket::Socket};
-use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, Region};
+use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData, Region};
 use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::{
     Connection, Proxy, QueueHandle,
     globals::registry_queue_init,
-    protocol::{wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
 };
 use smithay_client_toolkit::reexports::protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{
     Shape, WpCursorShapeDeviceV1,
 };
+use smithay_client_toolkit::reexports::protocols::wp::viewporter::client::{
+    wp_viewport::WpViewport, wp_viewporter::WpViewporter,
+};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
+use smithay_client_toolkit::seat::keyboard::{
+    KeyEvent, KeyboardHandler, Keysym, Modifiers, RawModifiers,
+};
 use smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager;
 use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
@@ -45,18 +57,34 @@ use wayland_protocols::ext::background_effect::v1::client::{
     ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1 as Sfocatura,
 };
 
-use disegno::{Azione, Punto, Rett, Vista};
+use bus::{Bus, VoceMenu, VoceVassoio};
+use disegno::{Azione, Punto, Rett, Segno, Vista};
+use isle::{Isle, Notizia};
+use pagine::{Contenuto, Gesto, IsleAperta, MenuAperto, Pagina};
+use pannello::{Molla, Pannello, Telo};
 use sistema::{Batteria, ComandoVolume, Rete, Volume};
 use stile::Stile;
 
 type Errore = Box<dyn std::error::Error>;
 
 const TASTO_SINISTRO: u32 = 0x110;
+const TASTO_DESTRO: u32 = 0x111;
+const TASTO_CENTRALE: u32 = 0x112;
+/// Tra la barra e il pannello, come in Isle.
+const STACCO: f64 = 6.0;
+/// Quanto si può stare fuori da Isle prima che si richiuda.
+const USCITA: Duration = Duration::from_millis(300);
+/// Le barrette della musica: ogni passo ridisegna lo schermo, meglio pochi.
+const PASSO_BARRE: Duration = Duration::from_millis(160);
 
 enum Messaggio {
     Niri(Box<Event>),
     NiriFinito,
     Volume(Option<Volume>),
+    Vassoio(Vec<VoceVassoio>),
+    Menu { chiave: String, voci: Vec<VoceMenu>, nuovo: bool },
+    MenuCambiato(String),
+    Isle(Notizia),
 }
 
 struct Barra {
@@ -66,6 +94,8 @@ struct Barra {
     sfocatura: Option<Sfocatura>,
     larghezza: u32,
     scala: i32,
+    /// L'isola centrale: da lì si apre Isle.
+    pillola: Rett,
     zone: Vec<(Rett, Azione)>,
     puntatore: Option<(f64, f64)>,
     vista: Option<Vista>,
@@ -92,12 +122,30 @@ struct App {
     comandi_volume: mpsc::Sender<ComandoVolume>,
     scorrimento: f64,
     uscita_ciclo: LoopSignal,
+    ciclo: LoopHandle<'static, App>,
+    qh: QueueHandle<App>,
+    viewporter: Option<WpViewporter>,
+    tastiera: Option<wl_keyboard::WlKeyboard>,
+    ctrl: bool,
+    bus: Option<Bus>,
+    vassoio: Vec<VoceVassoio>,
+    isle: Isle,
+    avvisati: Vec<u64>,
+    barrette: [f64; 4],
+    ultima_pagina: Pagina,
+    pannello: Option<Pannello>,
+    /// La barra e il punto da cui è stato chiesto un menù, finché non arriva.
+    menu_atteso: Option<(String, wl_output::WlOutput, f64)>,
+    apri_isle: Option<(Instant, wl_output::WlOutput)>,
+    chiudi_isle: Option<Instant>,
+    sveglia: Option<(Instant, RegistrationToken)>,
+    ultimo_giro: Option<Instant>,
 }
 
 fn main() -> Result<(), Errore> {
-    let mut ciclo: EventLoop<App> = EventLoop::try_new()?;
+    let mut ciclo: EventLoop<'static, App> = EventLoop::try_new()?;
     // prima dei thread: ereditano la maschera, e il segnale arriva solo qui
-    let segnali = Signals::new(&[Signal::SIGUSR1])?;
+    let segnali = Signals::new(&[Signal::SIGUSR1, Signal::SIGUSR2])?;
 
     let conn = Connection::connect_to_env()?;
     let (globali, coda) = registry_queue_init(&conn)?;
@@ -106,19 +154,25 @@ fn main() -> Result<(), Errore> {
 
     let (tx, rx): (Sender<Messaggio>, Channel<Messaggio>) = channel::channel();
     ascolta_niri(tx.clone())?;
-    let comandi_volume = servizio_volume(tx);
+    let comandi_volume = servizio_volume(tx.clone());
     ciclo.handle().insert_source(rx, |e, (), app| {
         if let channel::Event::Msg(m) = e {
             app.messaggio(m);
         }
     }).map_err(|e| e.error)?;
-    ciclo.handle().insert_source(segnali, |_, (), app| app.chiedi_volume(ComandoVolume::Leggi)).map_err(|e| e.error)?;
-    ciclo.handle().insert_source(Timer::immediate(), |_, (), app| {
-        TimeoutAction::ToDuration(app.battito())
+    ciclo.handle().insert_source(segnali, |e, (), app| {
+        if e.signal() == Signal::SIGUSR2 {
+            app.scorciatoia_isle();
+        } else {
+            app.chiedi_volume(ComandoVolume::Leggi);
+        }
     }).map_err(|e| e.error)?;
 
     let shm = Shm::bind(&globali, &qh)?;
     let stile = Stile::leggi();
+    let bus = Bus::avvia(tx, &stile.icone, stile.testo, stile.isle)
+        .inspect_err(|e| eprintln!("trilands: niente D-Bus, quindi niente icone né Isle: {e}"))
+        .ok();
     let mut app = App {
         registro: RegistryState::new(&globali),
         sedi: SeatState::new(&globali, &qh),
@@ -127,7 +181,7 @@ fn main() -> Result<(), Errore> {
         layer_shell: LayerShell::bind(&globali, &qh)?,
         pool: SlotPool::new(4096, &shm)?,
         shm,
-        gestore_sfocatura: stile.blur.then(|| globali.bind(&qh, 1..=1, DatiSfocatura).ok()).flatten(),
+        gestore_sfocatura: stile.blur.then(|| globali.bind(&qh, 1..=1, SenzaEventi).ok()).flatten(),
         gestore_cursore: CursorShapeManager::bind(&globali, &qh).ok(),
         puntatore: None,
         barre: Vec::new(),
@@ -140,7 +194,25 @@ fn main() -> Result<(), Errore> {
         comandi_volume,
         scorrimento: 0.0,
         uscita_ciclo: ciclo.get_signal(),
+        ciclo: ciclo.handle(),
+        viewporter: globali.bind(&qh, 1..=1, SenzaEventi).ok(),
+        qh,
+        tastiera: None,
+        ctrl: false,
+        bus,
+        vassoio: Vec::new(),
+        isle: Isle::default(),
+        avvisati: Vec::new(),
+        barrette: [0.45, 1.0, 0.7, 0.35],
+        ultima_pagina: Pagina::Musica,
+        pannello: None,
+        menu_atteso: None,
+        apri_isle: None,
+        chiudi_isle: None,
+        sveglia: None,
+        ultimo_giro: None,
     };
+    app.riarma();
     ciclo.run(None, &mut app, |_| {})?;
     Ok(())
 }
@@ -190,24 +262,147 @@ impl App {
             }
             Messaggio::NiriFinito => self.uscita_ciclo.stop(),
             Messaggio::Volume(v) => self.volume = v,
+            Messaggio::Vassoio(v) => {
+                self.vassoio = v;
+                // l'app si è chiusa col suo menù aperto
+                if let Some(c) = self.menu_aperto()
+                    && !self.vassoio.iter().any(|a| a.chiave == c)
+                {
+                    self.chiudi();
+                }
+            }
+            Messaggio::Menu { chiave, voci, nuovo } => self.arriva_menu(chiave, voci, nuovo),
+            Messaggio::MenuCambiato(k) => {
+                if self.menu_aperto() == Some(k.as_str())
+                    && let Some(b) = &self.bus
+                {
+                    b.rileggi_menu(k, 0);
+                }
+            }
+            Messaggio::Isle(n) => {
+                if matches!(n, Notizia::Pronto) {
+                    // un isled appena partito non sa cosa vogliamo
+                    self.comanda(isle::MUSICA, "SetLyrics", self.stile.isle_testi);
+                    self.osserva_musica();
+                }
+                self.isle.applica(n);
+            }
         }
         self.aggiorna();
+        self.riarma();
     }
 
     fn chiedi_volume(&self, c: ComandoVolume) {
         let _ = self.comandi_volume.send(c);
     }
 
-    /// Orologio, batteria e rete; restituisce quando ripassare.
-    fn battito(&mut self) -> Duration {
-        self.batteria = sistema::batteria();
-        self.rete = sistema::rete();
-        let secondo = u64::from(Local::now().second());
-        if secondo < 10 {
-            self.chiedi_volume(ComandoVolume::Leggi);
+    /// Ogni risveglio a tempo passa da qui.
+    fn battito(&mut self) {
+        let adesso = Instant::now();
+        if self.ultimo_giro.is_none_or(|u| adesso - u >= Duration::from_secs(9)) {
+            self.ultimo_giro = Some(adesso);
+            self.batteria = sistema::batteria();
+            self.rete = sistema::rete();
+            if Local::now().second() < 10 {
+                self.chiedi_volume(ComandoVolume::Leggi);
+            }
+            self.promemoria_scaduti();
+        }
+        if self.isle.suona() {
+            self.barrette = self.barrette.map(|b| {
+                // passi casuali, ma mai fermi in cima o in fondo
+                let b = b + (caso() - 0.5) * 0.7;
+                if (0.2..=1.0).contains(&b) { b } else { 0.25 + caso() * 0.6 }
+            });
+        }
+        if let Some((quando, uscita)) = self.apri_isle.clone()
+            && adesso >= quando
+        {
+            self.apri_isle = None;
+            self.apri_isle(&uscita, false);
+        }
+        if self.chiudi_isle.is_some_and(|q| adesso >= q) {
+            self.chiudi_isle = None;
+            self.chiudi();
         }
         self.aggiorna();
-        Duration::from_secs((60 - secondo.min(59)).min(10))
+    }
+
+    /// Mette la sveglia al prossimo momento in cui cambia qualcosa.
+    fn riarma(&mut self) {
+        let ora = Local::now();
+        let ms = |n: u32| Duration::from_millis(u64::from(n));
+        let al_secondo = ms(1000 - ora.nanosecond() / 1_000_000 % 1000);
+        let al_minuto = Duration::from_secs(u64::from(59 - ora.second().min(59))) + al_secondo;
+        let mut attesa = al_minuto.min(Duration::from_secs(10));
+        if self.isle.timer.running || matches!(&self.pannello, Some(p) if matches!(p.contenuto, Contenuto::Isle(_))) {
+            attesa = attesa.min(al_secondo);
+        }
+        if self.isle.suona() && self.isle.musica_viva() {
+            attesa = attesa.min(PASSO_BARRE);
+        }
+        let adesso = Instant::now();
+        let mut quando = if self.ultimo_giro.is_none() { adesso } else { adesso + attesa };
+        for q in [self.apri_isle.as_ref().map(|a| a.0), self.chiudi_isle].into_iter().flatten() {
+            quando = quando.min(q);
+        }
+        if let Some((gia, token)) = self.sveglia.take() {
+            // una sveglia che suona prima va bene: riarmerà lei
+            if gia <= quando && gia > adesso {
+                self.sveglia = Some((gia, token));
+                return;
+            }
+            self.ciclo.remove(token);
+        }
+        let esito = self.ciclo.insert_source(Timer::from_deadline(quando), |_, (), app| {
+            app.sveglia = None;
+            app.battito();
+            app.riarma();
+            TimeoutAction::Drop
+        });
+        self.sveglia = esito.ok().map(|t| (quando, t));
+    }
+
+    fn comanda<B>(&self, interfaccia: &'static str, metodo: &'static str, b: B)
+    where
+        B: serde::Serialize + zbus::zvariant::DynamicType + Send + Sync + 'static,
+    {
+        if let Some(bus) = &self.bus {
+            bus.isle(interfaccia, metodo, b);
+        }
+    }
+
+    fn promemoria_scaduti(&mut self) {
+        let adesso = isle::adesso_ms();
+        self.avvisati.retain(|id| self.isle.avvisi.iter().any(|a| a.id == *id));
+        for a in self.isle.avvisi.iter().filter(|a| a.due_ms <= adesso) {
+            if !self.avvisati.contains(&a.id) {
+                self.avvisati.push(a.id);
+                if let Some(b) = &self.bus {
+                    b.notifica("Promemoria", &a.text);
+                    b.isle(isle::AVVISI, "Dismiss", a.id);
+                }
+            }
+        }
+    }
+
+    /// Cosa mostra la pillola di Isle: a sinistra l'attività, a destra il resto.
+    fn segni(&self) -> [Option<Segno>; 2] {
+        if !self.stile.isle {
+            return [None, None];
+        }
+        let adesso = isle::adesso_ms();
+        let t = &self.isle.timer;
+        let pausa = t.phase.ends_with("break");
+        let anello = Segno::Anello((t.frazione(adesso) * 200.0).round() / 200.0, pausa);
+        match (self.isle.musica_viva(), self.isle.timer_vivo()) {
+            (true, timer) => [
+                Some(Segno::Copertina(self.isle.copertina.clone())),
+                Some(if timer { anello } else { Segno::Barre(self.barrette, !self.isle.suona()) }),
+            ],
+            (false, true) => [Some(anello), Some(Segno::Testo(isle::alla_rovescia(t.restano_ms(adesso))))],
+            _ => [None, None],
+        }
     }
 
     fn vista(&self, b: &Barra) -> Vista {
@@ -237,6 +432,8 @@ impl App {
                 .collect(),
             titolo,
             orologio: Local::now().format_localized("%a %-d %b  %H:%M", self.lingua).to_string(),
+            segni: self.segni(),
+            vassoio: self.vassoio.clone(),
             rete: self.rete,
             volume: self.volume,
             batteria: self.batteria,
@@ -245,6 +442,7 @@ impl App {
     }
 
     fn aggiorna(&mut self) {
+        self.ridisegna_pannello();
         for i in 0..self.barre.len() {
             let vista = self.vista(&self.barre[i]);
             if self.barre[i].vista.as_ref() != Some(&vista)
@@ -293,6 +491,7 @@ impl App {
         superficie.damage_buffer(0, 0, w, h);
         buffer.attach_to(superficie)?;
         b.layer.commit();
+        b.pillola = esito.isole[1].0;
         b.zone = esito.zone;
         b.vista = Some(vista);
         Ok(())
@@ -321,13 +520,570 @@ impl App {
             Some(Azione::Volume) => self.chiedi_volume(ComandoVolume::Cambia(-5 * scatti as i32)),
             Some(Azione::Workspace(_)) if giu => self.esegui(Action::FocusWorkspaceDown {}),
             Some(Azione::Workspace(_)) => self.esegui(Action::FocusWorkspaceUp {}),
-            None => {}
+            Some(Azione::App(k)) => {
+                if let Some(b) = &self.bus {
+                    b.scorri(&k, -120 * scatti as i32);
+                }
+            }
+            Some(Azione::Isle) | None => {}
         }
     }
 }
 
+/// Un numero da 0 a 1: per le barrette non serve una libreria.
+fn caso() -> f64 {
+    use std::hash::{BuildHasher, RandomState};
+    (RandomState::new().hash_one(0u8) >> 11) as f64 / (1u64 << 53) as f64
+}
+
 fn zona(zone: &[(Rett, Azione)], p: (f64, f64)) -> Option<Azione> {
-    zone.iter().find(|(r, _)| r.contiene(p)).map(|(_, a)| *a)
+    zone.iter().find(|(r, _)| r.contiene(p)).map(|(_, a)| a.clone())
+}
+
+// ── Il pannello: Isle e i menù delle app ─────────────────────────────────────
+impl App {
+    fn menu_aperto(&self) -> Option<&str> {
+        match self.pannello.as_ref().filter(|p| !p.chiude).map(|p| &p.contenuto) {
+            Some(Contenuto::Menu(m)) => Some(&m.chiave),
+            _ => None,
+        }
+    }
+
+    fn isle_aperta(&self) -> bool {
+        self.pannello.as_ref().is_some_and(|p| !p.chiude && matches!(p.contenuto, Contenuto::Isle(_)))
+    }
+
+    /// `ancora`: il centro del pannello, in coordinate della barra. `larga`: da
+    /// che larghezza parte.
+    fn apri(&mut self, contenuto: Contenuto, uscita: &wl_output::WlOutput, ancora: f64, larga: f64, fisso: bool) {
+        let Some(b) = self.barre.iter().find(|b| b.uscita == *uscita) else { return };
+        let info = self.uscite.info(uscita).and_then(|i| i.logical_size);
+        let schermo = info.map_or((f64::from(b.larghezza), 720.0), |(w, h)| (f64::from(w), f64::from(h)));
+        let m = self.stile.margine.round();
+        let scala = b.scala;
+        let sotto = m + self.stile.altezza.ceil() + STACCO;
+        let massima = (schermo.1 - sotto - m).max(80.0);
+        let mut misura = contenuto.misura(&self.stile);
+        misura.1 = misura.1.min(massima);
+        let isle = matches!(contenuto, Contenuto::Isle(_));
+        // spazio per il rimbalzo della molla
+        let agio = if isle { 24.0 } else { 0.0 };
+        let superficie = (misura.0 + agio, (misura.1 + agio / 2.0).min(massima));
+        let x = (m + ancora - superficie.0 / 2.0).round();
+        let x = x.min(schermo.0 - m - superficie.0).max(m);
+
+        self.pannello = None;
+        self.chiudi_isle = None;
+        self.apri_isle = None;
+        let ws = self.compositore.create_surface(&self.qh);
+        let sfocatura =
+            self.gestore_sfocatura.as_ref().map(|g| g.get_background_effect(&ws, &self.qh, SenzaEventi));
+        let nome = if isle { "trilands-isle" } else { "trilands-menu" };
+        let layer =
+            self.layer_shell.create_layer_surface(&self.qh, ws, Layer::Overlay, Some(nome), Some(uscita));
+        layer.set_anchor(Anchor::TOP | Anchor::LEFT);
+        layer.set_size(superficie.0 as u32, superficie.1 as u32);
+        layer.set_margin(sotto as i32, 0, 0, x as i32);
+        layer.set_exclusive_zone(-1);
+        layer.commit();
+
+        let mut p = Pannello {
+            larga: Molla::nuova(if isle { larga.min(misura.0) } else { misura.0 }, isle),
+            alta: Molla::nuova(0.0, isle),
+            contenuto,
+            uscita: uscita.clone(),
+            layer,
+            sfocatura,
+            superficie,
+            misura,
+            massima,
+            scala,
+            configurato: false,
+            chiude: false,
+            fisso: false,
+            teli: Vec::new(),
+            zone: Vec::new(),
+            puntatore: None,
+            scorri: 0.0,
+            scorri_max: 0.0,
+            in_volo: false,
+            sporco: false,
+            ultimo: Instant::now(),
+        };
+        (p.larga.meta, p.alta.meta) = misura;
+        self.pannello = Some(p);
+        if fisso {
+            self.fissa();
+        } else if let Some(p) = &self.pannello {
+            p.layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+            p.layer.commit();
+        }
+    }
+
+    /// Prende la tastiera e resta aperto finché non si clicca fuori.
+    fn fissa(&mut self) {
+        let Some(p) = self.pannello.as_mut().filter(|p| !p.fisso) else { return };
+        p.fisso = true;
+        self.chiudi_isle = None;
+        p.layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+        p.layer.commit();
+        let Some(v) = &self.viewporter else { return };
+        for b in &self.barre {
+            let ws = self.compositore.create_surface(&self.qh);
+            let vista = v.get_viewport(&ws, &self.qh, SenzaEventi);
+            let layer = self.layer_shell.create_layer_surface(
+                &self.qh,
+                ws,
+                Layer::Top,
+                Some("trilands-telo"),
+                Some(&b.uscita),
+            );
+            layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
+            layer.set_exclusive_zone(-1);
+            layer.commit();
+            p.teli.push(Telo { layer, vista });
+        }
+    }
+
+    fn chiudi(&mut self) {
+        self.menu_atteso = None;
+        self.apri_isle = None;
+        let Some(p) = self.pannello.as_mut().filter(|p| !p.chiude) else { return };
+        p.chiude = true;
+        p.fisso = false;
+        p.teli.clear();
+        p.zone.clear();
+        p.puntatore = None;
+        p.layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        p.alta.meta = 0.0;
+        match &p.contenuto {
+            Contenuto::Menu(m) => {
+                if let Some(b) = &self.bus {
+                    b.evento_menu(&m.chiave, 0, "closed");
+                }
+            }
+            Contenuto::Isle(i) => {
+                self.ultima_pagina = i.pagina;
+                let pillola = self.barre.iter().find(|b| b.uscita == p.uscita).map(|b| b.pillola.w);
+                p.larga.meta = pillola.unwrap_or(p.larga.ora);
+            }
+        }
+        if !p.configurato {
+            self.pannello = None;
+        }
+        self.osserva_musica();
+        self.ridisegna_pannello();
+    }
+
+    /// `isled` legge la posizione ogni secondo solo mentre la si guarda.
+    fn osserva_musica(&self) {
+        let guarda = self.isle_aperta()
+            && matches!(&self.pannello, Some(p) if matches!(&p.contenuto, Contenuto::Isle(i) if i.pagina == Pagina::Musica));
+        self.comanda(isle::MUSICA, "SetWatching", guarda);
+    }
+
+    fn apri_isle(&mut self, uscita: &wl_output::WlOutput, fisso: bool) {
+        let Some(b) = self.barre.iter().find(|b| b.uscita == *uscita) else { return };
+        let (centro, larga) = (b.pillola.x + b.pillola.w / 2.0, b.pillola.w);
+        // la pagina di ciò che è in corso, altrimenti l'ultima vista
+        let pagina = match (self.isle.musica_viva(), self.isle.timer_vivo()) {
+            (true, _) => Pagina::Musica,
+            (_, true) => Pagina::Timer,
+            _ => self.ultima_pagina,
+        };
+        let c = IsleAperta { pagina, testo: String::new(), giorno: isle::oggi(), lingua: self.lingua };
+        self.apri(Contenuto::Isle(c), uscita, centro, larga, fisso);
+        self.osserva_musica();
+    }
+
+    fn clic_isle(&mut self, i: usize) {
+        let uscita = self.barre[i].uscita.clone();
+        match &self.pannello {
+            Some(p) if self.isle_aperta() && p.uscita == uscita => {
+                if p.fisso { self.chiudi() } else { self.fissa() }
+            }
+            _ => self.apri_isle(&uscita, true),
+        }
+    }
+
+    fn scorciatoia_isle(&mut self) {
+        if !self.stile.isle {
+            return;
+        }
+        if self.isle_aperta() {
+            self.chiudi();
+        } else {
+            let attivo = self.niri.workspaces.workspaces.values().find(|w| w.is_focused);
+            let nome = attivo.and_then(|w| w.output.clone());
+            let b = self.barre.iter().find(|b| b.nome == nome).or(self.barre.first());
+            if let Some(u) = b.map(|b| b.uscita.clone()) {
+                self.apri_isle(&u, true);
+            }
+        }
+        self.aggiorna();
+        self.riarma();
+    }
+
+    /// Aperta al passaggio, Isle segue il puntatore: dentro la pillola o il
+    /// pannello resta, fuori si richiude.
+    fn passaggio_isle(&mut self) {
+        let sulla = self.barre.iter().find(|b| {
+            b.puntatore.and_then(|p| zona(&b.zone, p)) == Some(Azione::Isle)
+        });
+        let sulla = sulla.map(|b| b.uscita.clone());
+        if self.isle_aperta() {
+            let Some(p) = self.pannello.as_mut() else { return };
+            let scrive = p.contenuto.scrive().is_some_and(|t| !t.is_empty());
+            if p.fisso || scrive || p.puntatore.is_some() || sulla.is_some() {
+                self.chiudi_isle = None;
+            } else {
+                self.chiudi_isle.get_or_insert(Instant::now() + USCITA);
+            }
+            return;
+        }
+        let libero = self.pannello.as_ref().is_none_or(|p| p.chiude) && self.menu_atteso.is_none();
+        match sulla.filter(|_| self.stile.isle_al_passaggio && libero) {
+            None => self.apri_isle = None,
+            Some(u) if self.apri_isle.as_ref().is_some_and(|(_, a)| *a == u) => {}
+            Some(u) => {
+                let tra = Duration::from_millis(self.stile.isle_ritardo as u64);
+                self.apri_isle = Some((Instant::now() + tra, u));
+            }
+        }
+    }
+
+    fn clic_app(&mut self, i: usize, chiave: String, tasto: u32) {
+        let Some(bus) = &self.bus else { return };
+        let b = &self.barre[i];
+        let cerca = |(_, a): &&(Rett, Azione)| *a == Azione::App(chiave.clone());
+        let Some((z, _)) = b.zone.iter().find(cerca) else { return };
+        let centro = z.x + z.w / 2.0;
+        let posto = self.uscite.info(&b.uscita).and_then(|i| i.logical_position).unwrap_or((0, 0));
+        let (x, y) = (posto.0 + centro as i32, posto.1 + self.stile.altezza as i32);
+        self.menu_atteso = Some((chiave.clone(), b.uscita.clone(), centro));
+        match tasto {
+            TASTO_SINISTRO => bus.attiva(chiave, x, y),
+            TASTO_CENTRALE => bus.secondaria(&chiave, x, y),
+            TASTO_DESTRO => bus.apri_menu(chiave, x, y),
+            _ => {}
+        }
+    }
+
+    fn arriva_menu(&mut self, chiave: String, voci: Vec<VoceMenu>, nuovo: bool) {
+        if nuovo {
+            // nel frattempo si è cliccato altrove: il menù non serve più
+            let Some((k, uscita, centro)) = self.menu_atteso.take_if(|m| m.0 == chiave) else { return };
+            let c = Contenuto::Menu(MenuAperto { chiave: k, voci, espansi: Default::default() });
+            return self.apri(c, &uscita, centro, 0.0, true);
+        }
+        if self.menu_aperto() != Some(chiave.as_str()) {
+            return;
+        }
+        if let Some(p) = &mut self.pannello
+            && let Contenuto::Menu(m) = &mut p.contenuto
+        {
+            m.voci = voci;
+        }
+        self.misura_menu();
+    }
+
+    /// Le voci sono cambiate: la superficie prende la misura nuova.
+    fn misura_menu(&mut self) {
+        let Some(p) = &mut self.pannello else { return };
+        let (_, h) = p.contenuto.misura(&self.stile);
+        let h = h.min(p.massima);
+        p.misura.1 = h;
+        p.alta.meta = h;
+        if h > p.superficie.1 {
+            p.superficie.1 = h;
+            p.layer.set_size(p.superficie.0 as u32, h as u32);
+            p.layer.commit();
+        }
+        p.sporco = true;
+    }
+
+    fn configura_pannello(&mut self, layer: &LayerSurface, misura: (u32, u32)) {
+        let Some(p) = &mut self.pannello else { return };
+        let s = layer.wl_surface();
+        if p.layer.wl_surface() == s {
+            if !p.configurato {
+                p.configurato = true;
+                p.ultimo = Instant::now();
+            }
+            // il fotogramma in volo ha ancora la misura vecchia
+            p.in_volo = false;
+            p.sporco = true;
+            self.ridisegna_pannello();
+        } else if let Some(t) = p.teli.iter().find(|t| t.layer.wl_surface() == s) {
+            // un solo pixel trasparente, steso su tutto lo schermo
+            let Ok((buffer, tela)) = self.pool.create_buffer(1, 1, 4, wl_shm::Format::Argb8888) else { return };
+            tela[..4].fill(0);
+            t.vista.set_destination(misura.0.max(1) as i32, misura.1.max(1) as i32);
+            if buffer.attach_to(s).is_ok() {
+                t.layer.commit();
+            }
+        }
+    }
+
+    fn fotogramma(&mut self, s: &wl_surface::WlSurface) {
+        let Some(p) = self.pannello.as_mut().filter(|p| p.layer.wl_surface() == s) else { return };
+        p.in_volo = false;
+        if p.anima() || p.sporco {
+            self.ridisegna_pannello();
+        }
+    }
+
+    fn ridisegna_pannello(&mut self) {
+        let Some(p) = &mut self.pannello else { return };
+        if !p.configurato || p.in_volo {
+            p.sporco = true;
+            return;
+        }
+        let adesso = Instant::now();
+        // dopo una pausa la molla riparte da ferma, non recupera il tempo
+        let dt = (adesso - p.ultimo).as_secs_f64().min(0.05);
+        p.ultimo = adesso;
+        p.larga.avanza(dt);
+        p.alta.avanza(dt);
+        if p.chiude && p.alta.ora < 2.0 {
+            self.pannello = None;
+            return;
+        }
+        if let Err(e) = self.dipingi_pannello() {
+            eprintln!("trilands: pannello non disegnato: {e}");
+            self.pannello = None;
+        }
+    }
+
+    fn dipingi_pannello(&mut self) -> Result<(), Errore> {
+        let Some(p) = &mut self.pannello else { return Ok(()) };
+        let k = p.scala;
+        let (w, h) = (p.superficie.0 as i32 * k, p.superficie.1 as i32 * k);
+        let mut immagine = cairo::ImageSurface::create(cairo::Format::ARgb32, w, h)?;
+        let forma = p.sagoma();
+        let sopra = p.gesto();
+        let esito = {
+            let cr = cairo::Context::new(&immagine)?;
+            cr.scale(f64::from(k), f64::from(k));
+            let q = pagine::Quadro {
+                forma,
+                misura: p.misura,
+                alfa: p.alfa(),
+                scorri: p.scorri,
+                sopra: sopra.as_ref(),
+            };
+            pagine::disegna(&cr, &q, &p.contenuto, &self.isle, &self.stile)?
+        };
+        p.sporco = false;
+        if !p.chiude {
+            p.scorri_max = esito.scorri_max;
+            p.scorri = p.scorri.clamp(0.0, esito.scorri_max);
+            p.zone = esito.zone;
+            // sotto un puntatore fermo ora c'è altro
+            p.sporco = p.gesto() != sopra;
+        }
+        let passo = immagine.stride();
+        let (buffer, tela) = self.pool.create_buffer(w, h, passo, wl_shm::Format::Argb8888)?;
+        let dati = immagine.data()?;
+        tela[..dati.len()].copy_from_slice(&dati);
+
+        let s = p.layer.wl_surface();
+        let regione = Region::new(&self.compositore)?;
+        let raggio = p.contenuto.raggio().min(forma.h / 2.0).min(forma.w / 2.0);
+        for (x, y, w, h) in disegno::regione(forma, [raggio; 4]) {
+            regione.add(x, y, w, h);
+        }
+        s.set_input_region(Some(regione.wl_region()));
+        if let Some(b) = &p.sfocatura {
+            b.set_blur_region(Some(regione.wl_region()));
+        }
+        s.set_buffer_scale(k);
+        s.damage_buffer(0, 0, w, h);
+        if p.anima() || p.sporco || p.chiude {
+            s.frame(&self.qh, FrameCallbackData(s.clone()));
+            p.in_volo = true;
+        }
+        buffer.attach_to(s)?;
+        p.layer.commit();
+        Ok(())
+    }
+
+    fn puntatore_pannello(&mut self, e: &PointerEvent) {
+        let Some(p) = self.pannello.as_mut().filter(|p| !p.chiude) else { return };
+        if p.layer.wl_surface() != &e.surface {
+            let telo = p.teli.iter().any(|t| t.layer.wl_surface() == &e.surface);
+            match e.kind {
+                PointerEventKind::Enter { serial } => self.freccia(serial),
+                PointerEventKind::Press { .. } if telo => self.chiudi(),
+                _ => {}
+            }
+            return;
+        }
+        match e.kind {
+            PointerEventKind::Enter { serial } => {
+                p.puntatore = Some(e.position);
+                self.freccia(serial);
+            }
+            PointerEventKind::Motion { .. } => p.puntatore = Some(e.position),
+            PointerEventKind::Leave { .. } => p.puntatore = None,
+            PointerEventKind::Press { button: TASTO_SINISTRO, .. } => {
+                p.puntatore = Some(e.position);
+                if let Some(g) = p.gesto() {
+                    self.gesto(g, e.position);
+                }
+            }
+            PointerEventKind::Axis { vertical, .. } => {
+                let passi = if vertical.value120 != 0 {
+                    f64::from(vertical.value120) / 120.0
+                } else {
+                    vertical.absolute / 28.0
+                };
+                match p.gesto() {
+                    // sulle linguette la rotella cambia pagina, sui minuti li cambia
+                    Some(g @ (Gesto::Pagina(_) | Gesto::Minuti(..))) => {
+                        self.scorrimento += passi;
+                        let scatti = self.scorrimento.trunc();
+                        self.scorrimento -= scatti;
+                        match g {
+                            _ if scatti == 0.0 => {}
+                            Gesto::Minuti(k, _) => self.gesto(Gesto::Minuti(k, -scatti as i64), e.position),
+                            _ => self.sfoglia(scatti as i32),
+                        }
+                    }
+                    _ => p.scorri = (p.scorri + passi * 28.0).clamp(0.0, p.scorri_max),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn freccia(&self, serial: u32) {
+        if let Some((_, Some(forma))) = &self.puntatore {
+            forma.set_shape(serial, Shape::Default);
+        }
+    }
+
+    fn sfoglia(&mut self, passi: i32) {
+        if let Some(p) = &mut self.pannello
+            && let Contenuto::Isle(i) = &mut p.contenuto
+        {
+            i.pagina = i.pagina.accanto(passi);
+            i.testo.clear();
+            p.scorri = 0.0;
+        }
+        self.osserva_musica();
+    }
+
+    fn gesto(&mut self, g: Gesto, (x, _): (f64, f64)) {
+        let Some(p) = &mut self.pannello else { return };
+        match (g, &mut p.contenuto) {
+            (Gesto::Voce(id), Contenuto::Menu(m)) => {
+                if let Some(b) = &self.bus {
+                    b.evento_menu(&m.chiave, id, "clicked");
+                }
+                self.chiudi();
+            }
+            (Gesto::Sottomenu(id), Contenuto::Menu(m)) => {
+                let apre = m.espansi.insert(id);
+                if !apre {
+                    m.espansi.remove(&id);
+                }
+                if let Some(b) = self.bus.as_ref().filter(|_| apre) {
+                    b.rileggi_menu(m.chiave.clone(), id);
+                }
+                self.misura_menu();
+            }
+            (Gesto::Pagina(pg), Contenuto::Isle(i)) => {
+                i.pagina = pg;
+                i.testo.clear();
+                p.scorri = 0.0;
+                self.osserva_musica();
+            }
+            (Gesto::Giorno(g), Contenuto::Isle(i)) => {
+                i.giorno = g;
+                p.scorri = 0.0;
+            }
+            (Gesto::Mese(d), Contenuto::Isle(i)) => {
+                i.giorno = altro_mese(i.giorno, d);
+                p.scorri = 0.0;
+            }
+            (Gesto::Cerca, _) => {
+                let zona = p.zone.iter().find(|(_, g)| *g == Gesto::Cerca).map(|(z, _)| *z);
+                if let Some(z) = zona {
+                    let k = ((x - z.x) / z.w).clamp(0.0, 1.0);
+                    self.comanda(isle::MUSICA, "SetPosition", (k * self.isle.musica.length_us as f64) as i64);
+                }
+            }
+            (Gesto::Musica(m), _) => self.comanda(isle::MUSICA, m, ()),
+            (Gesto::Timer(m), _) => self.comanda(isle::TIMER, m, ()),
+            (Gesto::Minuti(chiave, d), _) => {
+                let massimo = if chiave == "focus_minutes" { 180 } else { 60 };
+                let n = (self.isle.minuti(chiave) + d).clamp(1, massimo);
+                if let Some(c) = self.isle.config.as_object_mut() {
+                    c.insert(chiave.to_owned(), n.into());
+                    self.comanda(isle::TIMER, "SetConfig", self.isle.config.to_string());
+                }
+            }
+            (Gesto::Completa(id, si), _) => self.comanda(isle::COMPITI, "SetDone", (id, si)),
+            (Gesto::TogliCompito(id), _) => self.comanda(isle::COMPITI, "Remove", id),
+            (Gesto::TogliEvento(id), _) => self.comanda(isle::CALENDARIO, "Remove", id),
+            _ => {}
+        }
+    }
+
+    fn tasto(&mut self, e: &KeyEvent) {
+        let Some(p) = self.pannello.as_mut().filter(|p| !p.chiude) else { return };
+        match e.keysym {
+            Keysym::Escape => self.chiudi(),
+            Keysym::Tab => self.sfoglia(1),
+            Keysym::ISO_Left_Tab => self.sfoglia(-1),
+            Keysym::Return | Keysym::KP_Enter => {
+                if let Contenuto::Isle(i) = &mut p.contenuto {
+                    let testo = std::mem::take(&mut i.testo).trim().to_owned();
+                    let giorno = i.giorno.format("%Y-%m-%d").to_string();
+                    match i.pagina {
+                        _ if testo.is_empty() => {}
+                        Pagina::Promemoria => self.comanda(isle::COMPITI, "Add", testo),
+                        Pagina::Calendario => self.comanda(isle::CALENDARIO, "Add", (giorno, testo)),
+                        _ => {}
+                    }
+                }
+            }
+            k => {
+                if let Some(t) = p.contenuto.scrive() {
+                    match k {
+                        Keysym::BackSpace if self.ctrl => {
+                            let fine = t.trim_end().rfind(' ').map_or(0, |i| i + 1);
+                            t.truncate(fine);
+                        }
+                        Keysym::BackSpace => {
+                            t.pop();
+                        }
+                        _ if self.ctrl => {}
+                        _ => {
+                            if let Some(s) = e.utf8.as_deref().filter(|_| t.len() < 400) {
+                                t.extend(s.chars().filter(|c| !c.is_control()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.aggiorna();
+        self.riarma();
+    }
+}
+
+fn altro_mese(g: NaiveDate, d: i32) -> NaiveDate {
+    let m = Months::new(d.unsigned_abs());
+    let nuovo = if d < 0 { g.checked_sub_months(m) } else { g.checked_add_months(m) };
+    // tornando al mese in corso si riparte da oggi
+    let oggi = isle::oggi();
+    match nuovo {
+        Some(n) if (n.year(), n.month()) == (oggi.year(), oggi.month()) => oggi,
+        Some(n) => n.with_day(1).unwrap_or(n),
+        None => g,
+    }
 }
 
 impl OutputHandler for App {
@@ -340,7 +1096,7 @@ impl OutputHandler for App {
         let sfocatura = self
             .gestore_sfocatura
             .as_ref()
-            .map(|g| g.get_background_effect(&superficie, qh, DatiSfocatura));
+            .map(|g| g.get_background_effect(&superficie, qh, SenzaEventi));
         let layer = self.layer_shell.create_layer_surface(
             qh,
             superficie,
@@ -364,6 +1120,7 @@ impl OutputHandler for App {
             layer,
             sfocatura,
             larghezza: 0,
+            pillola: Rett { x: 0.0, y: 0.0, w: 0.0, h: 0.0 },
             zone: Vec::new(),
             puntatore: None,
             vista: None,
@@ -380,6 +1137,9 @@ impl OutputHandler for App {
 
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, uscita: wl_output::WlOutput) {
         self.barre.retain(|b| b.uscita != uscita);
+        if self.pannello.as_ref().is_some_and(|p| p.uscita == uscita) {
+            self.pannello = None;
+        }
     }
 }
 
@@ -393,7 +1153,11 @@ impl Drop for Barra {
 
 impl LayerShellHandler for App {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
-        self.barre.retain(|b| b.layer.wl_surface() != layer.wl_surface());
+        let s = layer.wl_surface();
+        self.barre.retain(|b| b.layer.wl_surface() != s);
+        if self.pannello.as_ref().is_some_and(|p| p.layer.wl_surface() == s) {
+            self.pannello = None;
+        }
     }
 
     fn configure(
@@ -404,6 +1168,7 @@ impl LayerShellHandler for App {
         c: LayerSurfaceConfigure,
         _: u32,
     ) {
+        self.configura_pannello(layer, c.new_size);
         if let Some(i) = self.indice(layer.wl_surface()) {
             self.barre[i].larghezza = c.new_size.0;
             self.barre[i].vista = None;
@@ -438,7 +1203,9 @@ impl CompositorHandler for App {
     ) {
     }
 
-    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, s: &wl_surface::WlSurface, _: u32) {
+        self.fotogramma(s);
+    }
 
     fn surface_enter(
         &mut self,
@@ -473,6 +1240,14 @@ impl SeatHandler for App {
         sede: wl_seat::WlSeat,
         c: Capability,
     ) {
+        if c == Capability::Keyboard && self.tastiera.is_none() {
+            let ciclo = self.ciclo.clone();
+            let ripeti = Box::new(|app: &mut App, _: &_, e| app.tasto(&e));
+            match self.sedi.get_keyboard_with_repeat(qh, &sede, None, ciclo, ripeti) {
+                Ok(t) => self.tastiera = Some(t),
+                Err(e) => eprintln!("trilands: tastiera non disponibile: {e}"),
+            }
+        }
         if c == Capability::Pointer
             && self.puntatore.is_none()
             && let Ok(p) = self.sedi.get_pointer(qh, &sede)
@@ -489,6 +1264,12 @@ impl SeatHandler for App {
         _: wl_seat::WlSeat,
         c: Capability,
     ) {
+        if c == Capability::Keyboard
+            && let Some(t) = self.tastiera.take()
+            && t.version() >= 3
+        {
+            t.release();
+        }
         if c == Capability::Pointer
             && let Some((p, forma)) = self.puntatore.take()
         {
@@ -513,7 +1294,10 @@ impl PointerHandler for App {
         eventi: &[PointerEvent],
     ) {
         for e in eventi {
-            let Some(i) = self.indice(&e.surface) else { continue };
+            let Some(i) = self.indice(&e.surface) else {
+                self.puntatore_pannello(e);
+                continue;
+            };
             match e.kind {
                 PointerEventKind::Enter { serial } => {
                     self.barre[i].puntatore = Some(e.position);
@@ -524,13 +1308,26 @@ impl PointerHandler for App {
                 }
                 PointerEventKind::Motion { .. } => self.barre[i].puntatore = Some(e.position),
                 PointerEventKind::Leave { .. } => self.barre[i].puntatore = None,
-                PointerEventKind::Press { button: TASTO_SINISTRO, .. } => {
-                    match zona(&self.barre[i].zone, e.position) {
+                PointerEventKind::Press { button, .. } => {
+                    let azione = zona(&self.barre[i].zone, e.position);
+                    // un clic sulla barra chiude ciò che è aperto; su Isle ci pensa lei
+                    if azione != Some(Azione::Isle) {
+                        self.chiudi();
+                    }
+                    if let Some(Azione::App(k)) = azione {
+                        self.clic_app(i, k, button);
+                        continue;
+                    }
+                    if button != TASTO_SINISTRO {
+                        continue;
+                    }
+                    match azione {
                         Some(Azione::Workspace(id)) => self.esegui(Action::FocusWorkspace {
                             reference: WorkspaceReferenceArg::Id(id),
                         }),
                         Some(Azione::Volume) => self.chiedi_volume(ComandoVolume::Muto),
-                        None => {}
+                        Some(Azione::Isle) => self.clic_isle(i),
+                        Some(Azione::App(_)) | None => {}
                     }
                 }
                 PointerEventKind::Axis { vertical, .. } => {
@@ -545,7 +1342,78 @@ impl PointerHandler for App {
                 _ => {}
             }
         }
+        self.passaggio_isle();
         self.aggiorna();
+        self.riarma();
+    }
+}
+
+impl KeyboardHandler for App {
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+    }
+
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+    ) {
+    }
+
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        e: KeyEvent,
+    ) {
+        self.tasto(&e);
+    }
+
+    fn repeat_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        e: KeyEvent,
+    ) {
+        self.tasto(&e);
+    }
+
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
+
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        m: Modifiers,
+        _: RawModifiers,
+        _: u32,
+    ) {
+        self.ctrl = m.ctrl;
     }
 }
 
@@ -555,33 +1423,26 @@ impl ShmHandler for App {
     }
 }
 
-/// Il blur non manda eventi che ci servano: se il compositor non lo applica,
-/// le isole restano semitrasparenti.
-struct DatiSfocatura;
+/// Blur e viewport non mandano eventi che ci servano: se il compositor non
+/// applica il blur, le isole restano semitrasparenti.
+struct SenzaEventi;
 
-impl Dispatch2<GestoreSfocatura, App> for DatiSfocatura {
-    fn event(
-        &self,
-        _: &mut App,
-        _: &GestoreSfocatura,
-        _: <GestoreSfocatura as Proxy>::Event,
-        _: &Connection,
-        _: &QueueHandle<App>,
-    ) {
-    }
+macro_rules! senza_eventi {
+    ($($oggetto:ty),*) => {$(
+        impl Dispatch2<$oggetto, App> for SenzaEventi {
+            fn event(
+                &self,
+                _: &mut App,
+                _: &$oggetto,
+                _: <$oggetto as Proxy>::Event,
+                _: &Connection,
+                _: &QueueHandle<App>,
+            ) {
+            }
+        }
+    )*};
 }
-
-impl Dispatch2<Sfocatura, App> for DatiSfocatura {
-    fn event(
-        &self,
-        _: &mut App,
-        _: &Sfocatura,
-        _: <Sfocatura as Proxy>::Event,
-        _: &Connection,
-        _: &QueueHandle<App>,
-    ) {
-    }
-}
+senza_eventi!(GestoreSfocatura, Sfocatura, WpViewporter, WpViewport);
 
 delegate_registry!(App);
 smithay_client_toolkit::delegate_dispatch2!(App);

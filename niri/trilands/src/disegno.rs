@@ -1,9 +1,13 @@
 //! Disegno delle tre isole con Cairo e Pango. Coordinate logiche.
 
 use std::f64::consts::PI;
+use std::sync::Arc;
 
 use cairo::Context;
 
+use crate::bus::VoceVassoio;
+use crate::icone::Pixel;
+use crate::pagine;
 use crate::sistema::{Batteria, Rete, Volume};
 use crate::stile::{Colore, Stile};
 
@@ -21,16 +25,32 @@ pub struct Vista {
     pub punti: Vec<Punto>,
     pub titolo: String,
     pub orologio: String,
+    /// I segni di Isle ai lati dell'orologio.
+    pub segni: [Option<Segno>; 2],
+    pub vassoio: Vec<VoceVassoio>,
     pub rete: Rete,
     pub volume: Option<Volume>,
     pub batteria: Option<Batteria>,
     pub sopra: Option<Azione>,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+/// Un'attività di Isle, accanto all'orologio.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Segno {
+    Copertina(Option<Arc<Pixel>>),
+    /// Altezze da 0 a 1, e se il brano è in pausa.
+    Barre([f64; 4], bool),
+    /// Quanto è passato, e se è una pausa.
+    Anello(f64, bool),
+    Testo(String),
+}
+
+#[derive(Clone, PartialEq, Debug)]
 pub enum Azione {
     Workspace(u64),
     Volume,
+    App(String),
+    Isle,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -58,6 +78,9 @@ enum Voce {
     Punto(Punto),
     Testo(pango::Layout, f64),
     Icona(Icona),
+    App(VoceVassoio),
+    Segno(Segno),
+    Spazio(f64),
 }
 
 enum Icona {
@@ -68,6 +91,9 @@ enum Icona {
 
 const PAD: f64 = 10.0;
 const ICONA: f64 = 16.0;
+/// Le icone delle app e la copertina del brano.
+const FIGURA: f64 = 18.0;
+const COPERTINA: f64 = 22.0;
 const PUNTO: f64 = 8.0;
 const PUNTO_ATTIVO: f64 = 22.0;
 
@@ -90,6 +116,10 @@ fn larghezza_voce(v: &Voce) -> f64 {
         Voce::Punto(_) => PUNTO,
         Voce::Testo(_, w) => *w,
         Voce::Icona(_) => ICONA,
+        Voce::App(_) | Voce::Segno(Segno::Barre(..) | Segno::Anello(..)) => FIGURA,
+        Voce::Segno(Segno::Copertina(_)) => COPERTINA,
+        Voce::Segno(Segno::Testo(_)) => 0.0, // diventa Voce::Testo
+        Voce::Spazio(w) => *w,
     }
 }
 
@@ -111,7 +141,7 @@ fn testo(cr: &Context, stile: &Stile, s: &str, max: Option<f64>) -> Voce {
     Voce::Testo(l, w)
 }
 
-fn sagoma(cr: &Context, r: Rett, [tl, tr, br, bl]: [f64; 4]) {
+pub fn sagoma(cr: &Context, r: Rett, [tl, tr, br, bl]: [f64; 4]) {
     let Rett { x, y, w, h } = r;
     cr.new_sub_path();
     cr.arc(x + w - tr, y + tr, tr, -PI / 2.0, 0.0);
@@ -121,7 +151,7 @@ fn sagoma(cr: &Context, r: Rett, [tl, tr, br, bl]: [f64; 4]) {
     cr.close_path();
 }
 
-fn colora(cr: &Context, (r, g, b): Colore, a: f64) {
+pub fn colora(cr: &Context, (r, g, b): Colore, a: f64) {
     cr.set_source_rgba(r, g, b, a);
 }
 
@@ -140,12 +170,36 @@ pub fn disegna(cr: &Context, larghezza: f64, v: &Vista, st: &Stile) -> Result<Es
         let max = (larghezza * 0.25).min(420.0);
         sinistra.push(Bottone { voci: vec![testo(cr, st, &v.titolo, Some(max))], azione: None, pad: PAD });
     }
-    // centro
-    let centro =
-        vec![Bottone { voci: vec![testo(cr, st, &v.orologio, None)], azione: None, pad: PAD + 4.0 }];
+    // centro: l'orologio resta in mezzo, con lo stesso spazio ai due lati
+    let mut centro = vec![testo(cr, st, &v.orologio, None)];
+    let [prima, dopo] = v.segni.clone().map(|s| {
+        s.map(|s| if let Segno::Testo(t) = s { testo(cr, st, &t, None) } else { Voce::Segno(s) })
+    });
+    let lato = [&prima, &dopo].iter().filter_map(|s| s.as_ref()).map(larghezza_voce).fold(0.0, f64::max);
+    if lato > 0.0 {
+        let vuoto = |s: &Option<Voce>| lato - s.as_ref().map_or(0.0, larghezza_voce);
+        let (sx, dx) = (vuoto(&prima), vuoto(&dopo));
+        centro.insert(0, Voce::Spazio(sx));
+        centro.splice(0..0, prima);
+        centro.push(Voce::Spazio(dx));
+        centro.extend(dopo);
+        // un segno mancante lascia comunque la sua distanza
+        if v.segni[0].is_none() {
+            centro.insert(0, Voce::Spazio(0.0));
+        }
+        if v.segni[1].is_none() {
+            centro.push(Voce::Spazio(0.0));
+        }
+    }
+    let pad = if lato > 0.0 { 4.0 } else { PAD + 4.0 };
+    let centro = vec![Bottone { voci: centro, azione: st.isle.then_some(Azione::Isle), pad }];
     // destra
-    let mut destra =
-        vec![Bottone { voci: vec![Voce::Icona(Icona::Rete(v.rete))], azione: None, pad: PAD }];
+    let mut destra: Vec<Bottone> = v
+        .vassoio
+        .iter()
+        .map(|a| Bottone { voci: vec![Voce::App(a.clone())], azione: Some(Azione::App(a.chiave.clone())), pad: 6.0 })
+        .collect();
+    destra.push(Bottone { voci: vec![Voce::Icona(Icona::Rete(v.rete))], azione: None, pad: PAD });
     if let Some(vol) = v.volume {
         destra.push(Bottone {
             voci: vec![Voce::Icona(Icona::Volume(vol)), testo(cr, st, &format!("{}%", vol.percento), None)],
@@ -175,7 +229,7 @@ pub fn disegna(cr: &Context, larghezza: f64, v: &Vista, st: &Stile) -> Result<Es
             _ => larghezza - w,
         };
         let r = Rett { x, y: 0.0, w, h: st.altezza };
-        disegna_isola(cr, r, st.raggi[i], &isola, estremo, v.sopra, st, &mut esito.zone)?;
+        disegna_isola(cr, r, st.raggi[i], &isola, estremo, v.sopra.as_ref(), st, &mut esito.zone)?;
         esito.isole.push((r, st.raggi[i]));
     }
     Ok(esito)
@@ -188,7 +242,7 @@ fn disegna_isola(
     raggi: [f64; 4],
     bottoni: &[Bottone],
     estremo: f64,
-    sopra: Option<Azione>,
+    sopra: Option<&Azione>,
     st: &Stile,
     zone: &mut Vec<(Rett, Azione)>,
 ) -> Result<(), cairo::Error> {
@@ -200,7 +254,7 @@ fn disegna_isola(
     let mut x = r.x + estremo;
     for (i, b) in bottoni.iter().enumerate() {
         let w = b.larghezza();
-        if let Some(a) = b.azione {
+        if let Some(a) = &b.azione {
             // il primo e l'ultimo arrivano al bordo dell'isola
             let da = if i == 0 { r.x } else { x };
             let fino = if i + 1 == n { r.x + r.w } else { x + w };
@@ -214,7 +268,7 @@ fn disegna_isola(
                 cr.fill()?;
                 cr.restore()?;
             }
-            zone.push((zona, a));
+            zone.push((zona, a.clone()));
         }
         let mut vx = x + b.pad;
         for voce in &b.voci {
@@ -255,8 +309,54 @@ fn disegna_voce(cr: &Context, v: &Voce, x: f64, cy: f64, st: &Stile) -> Result<(
             cr.fill()?;
         }
         Voce::Icona(i) => icona(cr, i, x, cy, st)?,
+        Voce::App(a) => app(cr, a, x, cy, st)?,
+        Voce::Segno(s) => segno(cr, s, x, cy, st)?,
+        Voce::Spazio(_) => {}
     }
     Ok(())
+}
+
+fn app(cr: &Context, a: &VoceVassoio, x: f64, cy: f64, st: &Stile) -> Result<(), cairo::Error> {
+    let q = Rett { x, y: cy - FIGURA / 2.0, w: FIGURA, h: FIGURA };
+    if let Some(p) = &a.icona {
+        return pagine::figura(cr, p, q, 0.0);
+    }
+    // senza icona: l'iniziale in un cerchio
+    sagoma(cr, q, [FIGURA / 2.0; 4]);
+    colora(cr, st.testo, 0.2);
+    cr.fill()?;
+    let iniziale: String = a.titolo.chars().take(1).flat_map(char::to_uppercase).collect();
+    if let Voce::Testo(l, w) = testo(cr, st, &iniziale, None) {
+        cr.move_to(x + (FIGURA - w) / 2.0, cy - f64::from(l.pixel_size().1) / 2.0);
+        colora(cr, st.testo, 1.0);
+        pangocairo::functions::show_layout(cr, &l);
+    }
+    Ok(())
+}
+
+fn segno(cr: &Context, s: &Segno, x: f64, cy: f64, st: &Stile) -> Result<(), cairo::Error> {
+    match s {
+        Segno::Copertina(Some(p)) => {
+            let q = Rett { x, y: cy - COPERTINA / 2.0, w: COPERTINA, h: COPERTINA };
+            pagine::figura(cr, p, q, 6.0)
+        }
+        Segno::Copertina(None) => {
+            colora(cr, st.testo, 1.0);
+            pagine::icona_isle(cr, "musica", x + (COPERTINA - ICONA) / 2.0, cy - ICONA / 2.0, ICONA)
+        }
+        Segno::Barre(alte, pausa) => {
+            for (i, a) in alte.iter().enumerate() {
+                let h = (14.0 * a).max(3.0);
+                let r = Rett { x: x + 1.0 + 4.5 * i as f64, y: cy - h / 2.0, w: 2.8, h };
+                sagoma(cr, r, [1.4; 4]);
+                colora(cr, st.accento, if *pausa { 0.45 } else { 1.0 });
+                cr.fill()?;
+            }
+            Ok(())
+        }
+        Segno::Anello(k, pausa) => pagine::anello(cr, st, (x + FIGURA / 2.0, cy), 7.5, 2.6, *k, *pausa),
+        Segno::Testo(_) => Ok(()),
+    }
 }
 
 fn icona(cr: &Context, i: &Icona, x: f64, cy: f64, st: &Stile) -> Result<(), cairo::Error> {
@@ -387,6 +487,8 @@ mod tests {
             punti: vec![Punto { id: 7, attivo: true, urgente: false, occupato: true }],
             titolo: "titolo molto lungo ".repeat(40),
             orologio: "sab 26 dic  10:16".into(),
+            segni: [None, Some(Segno::Testo("24:10".into()))],
+            vassoio: vec![VoceVassoio { chiave: "a".into(), titolo: "pcloud".into(), icona: None }],
             rete: Rete::Wifi(2),
             volume: Some(Volume { percento: 45, muto: false }),
             batteria: Some(Batteria { percento: 80, in_carica: true }),
@@ -401,5 +503,9 @@ mod tests {
         assert_eq!(e.zone[0].1, Azione::Workspace(7));
         assert_eq!(e.zone[0].0.x, 0.0); // fino al bordo dello schermo
         assert!(e.zone.iter().any(|z| z.1 == Azione::Volume));
+        assert!(e.zone.iter().any(|z| z.1 == Azione::App("a".into())));
+        // con un segno da un lato solo, l'orologio resta in mezzo allo schermo
+        let isola = e.isole[1].0;
+        assert!((isola.x + isola.w / 2.0 - 640.0).abs() <= 1.0);
     }
 }

@@ -8819,4 +8819,6 @@ list.navigation-sidebar > row > grid > label.dim-label {
 popover.menu > contents {
   background-color: alpha(@popover_bg_color, 0.45);
   border-radius: 25px;
+  /* GTK 4.24 chiede al compositor di sfocare solo questa sagoma, senza la freccia */
+  backdrop-filter: blur(20px);
 }

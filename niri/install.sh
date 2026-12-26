@@ -40,7 +40,7 @@ APT_BUILD=(git gcc clang pkg-config libudev-dev libgbm-dev libxkbcommon-dev libe
            libwayland-dev libinput-dev libdbus-1-dev libsystemd-dev libseat-dev
            libpipewire-0.3-dev libpango1.0-dev libdisplay-info-dev libxcb-cursor-dev)
 
-APT_BARRA=(gcc pkg-config libcairo2-dev libpango1.0-dev)
+APT_BARRA=(gcc pkg-config libcairo2-dev libpango1.0-dev libxkbcommon-dev)
 
 # File di niri compilato a mano → destinazione (dalla documentazione di niri)
 NIRI_FILES=(
@@ -124,6 +124,29 @@ if command -v cargo >/dev/null; then
     fi
 else
     warn "manca cargo (https://rustup.rs): la barra non viene compilata"
+fi
+
+# ── Servizio di Isle ─────────────────────────────────────────────────────────
+# Musica, timer, promemoria e calendario li tiene isled, lo stesso di GNOME: se
+# c'è già si usa quello. Lo avvia il D-Bus quando la barra lo chiama.
+ISLE="$QUI/../extensions/isle"
+if [[ -x "$HOME/.local/bin/isled" ]] || command -v isled >/dev/null; then
+    ok "servizio di Isle già installato"
+elif command -v cargo >/dev/null; then
+    echo "Compilo il servizio di Isle…"
+    if ( cd "$ISLE" && cargo build --release --locked -p isle-daemon ); then
+        DATI="${XDG_DATA_HOME:-$HOME/.local/share}"
+        install -Dm755 "$ISLE/target/release/isled" "$HOME/.local/bin/isled"
+        mkdir -p "$DATI/dbus-1/services" "${CONF%/*}/systemd/user"
+        sed "s|@BINDIR@|$HOME/.local/bin|" "$ISLE/data/io.github.zickrian.isle.Daemon.service" \
+            > "$DATI/dbus-1/services/io.github.zickrian.isle.Daemon.service"
+        sed "s|@BINDIR@|$HOME/.local/bin|" "$ISLE/data/isled.service" \
+            > "${CONF%/*}/systemd/user/isled.service"
+        systemctl --user daemon-reload 2>/dev/null || true
+        ok "servizio di Isle in ~/.local/bin/isled"
+    else
+        warn "servizio di Isle non compilato: la barra mostra solo l'orologio"
+    fi
 fi
 
 # ── Tema ─────────────────────────────────────────────────────────────────────
