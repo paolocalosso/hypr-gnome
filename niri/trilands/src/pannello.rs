@@ -76,6 +76,8 @@ pub struct Pannello {
     pub teli: Vec<Telo>,
     pub zone: Vec<(Rett, Gesto)>,
     pub puntatore: Option<(f64, f64)>,
+    /// Il cursore che si sta trascinando.
+    pub trascina: Option<Gesto>,
     pub scorri: f64,
     pub scorri_max: f64,
     /// Un fotogramma è già chiesto al compositor.

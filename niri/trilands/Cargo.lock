@@ -1505,8 +1505,9 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "trilands"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "async-channel",
  "cairo-rs",
  "calloop",
  "chrono",
@@ -1516,11 +1517,13 @@ dependencies = [
  "pango",
  "pangocairo",
  "resvg",
+ "rustix",
  "serde",
  "serde_json",
  "smithay-client-toolkit",
  "wayland-protocols",
  "zbus",
+ "zeroize",
 ]
 
 [[package]]
@@ -1926,6 +1929,12 @@ checksum = "2da34e7164b75d803c3197b86e6cf61b874106fbd472c5082575a8bc5fbd0907"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zlib-rs"

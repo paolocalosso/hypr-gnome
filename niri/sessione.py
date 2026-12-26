@@ -192,6 +192,18 @@ def avvia(*cmd):
     subprocess.Popen(cmd, start_new_session=True, stdin=subprocess.DEVNULL)
 
 
+def scrivi_mako():
+    """La configurazione di mako dell'utente, più il "non disturbare" della barra:
+    restano solo le notifiche urgenti."""
+    casa = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    sua = casa / "mako/config"
+    testo = sua.read_text() if sua.is_file() else ""
+    f = casa / "niri/mako.conf"
+    f.write_text(testo.rstrip() + "\n\n[mode=do-not-disturb]\ninvisible=1\n\n"
+                 "[mode=do-not-disturb urgency=critical]\ninvisible=0\n")
+    return str(f)
+
+
 def main():
     hexa = scrivi_colori(accento())
     if "--colori" in sys.argv[1:]:
@@ -203,7 +215,7 @@ def main():
         args += ["-o", nome, "-m", "fill", "-i", str(img)]
     avvia("swaybg", *(args or ["-c", "1b1d1c"]))
     avvia(trova_barra())
-    avvia("mako", "--border-color", f"#{hexa}", "--background-color", "#1b1d1ce6",
+    avvia("mako", "--config", scrivi_mako(), "--border-color", f"#{hexa}", "--background-color", "#1b1d1ce6",
           "--text-color", "#e3e2be", "--border-radius", "14", "--border-size", "2",
           "--default-timeout", "6000")
 

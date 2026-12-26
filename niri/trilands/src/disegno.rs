@@ -51,6 +51,8 @@ pub enum Azione {
     Volume,
     App(String),
     Isle,
+    /// Rete e batteria aprono le impostazioni rapide.
+    Rapide,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -199,7 +201,7 @@ pub fn disegna(cr: &Context, larghezza: f64, v: &Vista, st: &Stile) -> Result<Es
         .iter()
         .map(|a| Bottone { voci: vec![Voce::App(a.clone())], azione: Some(Azione::App(a.chiave.clone())), pad: 6.0 })
         .collect();
-    destra.push(Bottone { voci: vec![Voce::Icona(Icona::Rete(v.rete))], azione: None, pad: PAD });
+    destra.push(Bottone { voci: vec![Voce::Icona(Icona::Rete(v.rete))], azione: Some(Azione::Rapide), pad: PAD });
     if let Some(vol) = v.volume {
         destra.push(Bottone {
             voci: vec![Voce::Icona(Icona::Volume(vol)), testo(cr, st, &format!("{}%", vol.percento), None)],
@@ -210,7 +212,7 @@ pub fn disegna(cr: &Context, larghezza: f64, v: &Vista, st: &Stile) -> Result<Es
     if let Some(b) = v.batteria {
         destra.push(Bottone {
             voci: vec![Voce::Icona(Icona::Batteria(b)), testo(cr, st, &format!("{}%", b.percento), None)],
-            azione: None,
+            azione: Some(Azione::Rapide),
             pad: PAD,
         });
     }

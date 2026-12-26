@@ -1,8 +1,8 @@
 //! Barra a tre isole per niri. Disegna in memoria condivisa, senza GPU né
 //! toolkit, e si sveglia solo quando cambia qualcosa.
 //!
-//! SIGUSR1: rilegge il volume; SIGUSR2: apre o chiude Isle sullo schermo attivo
-//! (li mandano le scorciatoie in config.kdl).
+//! SIGUSR1: rilegge il volume; SIGUSR2: apre o chiude Isle sullo schermo attivo;
+//! SIGWINCH: lo stesso con le impostazioni rapide (li mandano le scorciatoie in config.kdl).
 
 mod bus;
 mod disegno;
@@ -10,9 +10,12 @@ mod icone;
 mod isle;
 mod pagine;
 mod pannello;
+mod polkit;
+mod rapide;
 mod sistema;
 mod stile;
 
+use std::collections::VecDeque;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -60,8 +63,11 @@ use wayland_protocols::ext::background_effect::v1::client::{
 use bus::{Bus, VoceMenu, VoceVassoio};
 use disegno::{Azione, Punto, Rett, Segno, Vista};
 use isle::{Isle, Notizia};
-use pagine::{Contenuto, Gesto, IsleAperta, MenuAperto, Pagina};
+use pagine::comandi::{Cursore, Potere, RapideAperte, Sezione, Tasto};
+use pagine::{Contenuto, Dati, Gesto, IsleAperta, MenuAperto, Pagina};
 use pannello::{Molla, Pannello, Telo};
+use polkit::{Accesso, Esito, Richiesta, Segreto};
+use rapide::{Comando, Rapide};
 use sistema::{Batteria, ComandoVolume, Rete, Volume};
 use stile::Stile;
 
@@ -75,6 +81,8 @@ const STACCO: f64 = 6.0;
 /// Quanto si può stare fuori da Isle prima che si richiuda.
 const USCITA: Duration = Duration::from_millis(300);
 /// Le barrette della musica: ogni passo ridisegna lo schermo, meglio pochi.
+/// Ogni quanto si rileggono le impostazioni rapide mentre sono aperte.
+const PASSO_RAPIDE: Duration = Duration::from_secs(3);
 const PASSO_BARRE: Duration = Duration::from_millis(160);
 
 enum Messaggio {
@@ -85,6 +93,9 @@ enum Messaggio {
     Menu { chiave: String, voci: Vec<VoceMenu>, nuovo: bool },
     MenuCambiato(String),
     Isle(Notizia),
+    Rapide(Box<Rapide>),
+    RapideFatto(rapide::Fine),
+    Polkit(polkit::Notizia),
 }
 
 struct Barra {
@@ -140,12 +151,20 @@ struct App {
     chiudi_isle: Option<Instant>,
     sveglia: Option<(Instant, RegistrationToken)>,
     ultimo_giro: Option<Instant>,
+    tx: Sender<Messaggio>,
+    rapide: Rapide,
+    comandi_rapide: mpsc::Sender<Comando>,
+    /// Quando rileggerle; niente se una lettura è già in corso.
+    rileggi_rapide: Option<Instant>,
+    /// Le password chieste mentre se ne scrive un'altra.
+    richieste: VecDeque<Richiesta>,
+    conversazioni: u64,
 }
 
 fn main() -> Result<(), Errore> {
     let mut ciclo: EventLoop<'static, App> = EventLoop::try_new()?;
     // prima dei thread: ereditano la maschera, e il segnale arriva solo qui
-    let segnali = Signals::new(&[Signal::SIGUSR1, Signal::SIGUSR2])?;
+    let segnali = Signals::new(&[Signal::SIGUSR1, Signal::SIGUSR2, Signal::SIGWINCH])?;
 
     let conn = Connection::connect_to_env()?;
     let (globali, coda) = registry_queue_init(&conn)?;
@@ -161,16 +180,18 @@ fn main() -> Result<(), Errore> {
         }
     }).map_err(|e| e.error)?;
     ciclo.handle().insert_source(segnali, |e, (), app| {
-        if e.signal() == Signal::SIGUSR2 {
-            app.scorciatoia_isle();
-        } else {
-            app.chiedi_volume(ComandoVolume::Leggi);
+        match e.signal() {
+            Signal::SIGUSR2 => app.scorciatoia_isle(),
+            Signal::SIGWINCH => app.scorciatoia_rapide(),
+            _ => app.chiedi_volume(ComandoVolume::Leggi),
         }
     }).map_err(|e| e.error)?;
 
     let shm = Shm::bind(&globali, &qh)?;
     let stile = Stile::leggi();
-    let bus = Bus::avvia(tx, &stile.icone, stile.testo, stile.isle)
+    let comandi_rapide = rapide::avvia(tx.clone());
+    polkit::avvia(tx.clone());
+    let bus = Bus::avvia(tx.clone(), &stile.icone, stile.testo, stile.isle)
         .inspect_err(|e| eprintln!("trilands: niente D-Bus, quindi niente icone né Isle: {e}"))
         .ok();
     let mut app = App {
@@ -211,6 +232,12 @@ fn main() -> Result<(), Errore> {
         chiudi_isle: None,
         sveglia: None,
         ultimo_giro: None,
+        tx,
+        rapide: Rapide::default(),
+        comandi_rapide,
+        rileggi_rapide: None,
+        richieste: VecDeque::new(),
+        conversazioni: 0,
     };
     app.riarma();
     ciclo.run(None, &mut app, |_| {})?;
@@ -245,7 +272,18 @@ fn ascolta_niri(tx: Sender<Messaggio>) -> Result<(), Errore> {
 fn servizio_volume(tx: Sender<Messaggio>) -> mpsc::Sender<ComandoVolume> {
     let (comandi, rx) = mpsc::channel::<ComandoVolume>();
     std::thread::spawn(move || {
-        for c in rx {
+        let mut dopo = None;
+        while let Some(c) = dopo.take().or_else(|| rx.recv().ok()) {
+            // trascinando il cursore conta solo l'ultimo valore
+            if matches!(c, ComandoVolume::Metti(_))
+                && let Ok(n) = rx.try_recv()
+            {
+                let nuovo = matches!(n, ComandoVolume::Metti(_));
+                dopo = Some(n);
+                if nuovo {
+                    continue;
+                }
+            }
             if tx.send(Messaggio::Volume(sistema::volume(&c))).is_err() {
                 return;
             }
@@ -261,7 +299,20 @@ impl App {
                 self.niri.apply(*e);
             }
             Messaggio::NiriFinito => self.uscita_ciclo.stop(),
+            // mentre si trascina comanda il cursore
+            Messaggio::Volume(_) if self.trascina(Cursore::Volume) => {}
             Messaggio::Volume(v) => self.volume = v,
+            Messaggio::Rapide(r) => {
+                let luce = self.rapide.luminosita;
+                self.rapide = *r;
+                if self.trascina(Cursore::Luminosita) {
+                    self.rapide.luminosita = luce;
+                }
+                self.rileggi_rapide = self.rapide_aperte().is_some().then(|| Instant::now() + PASSO_RAPIDE);
+                self.rimisura();
+            }
+            Messaggio::RapideFatto(f) => self.rapide_fatto(f),
+            Messaggio::Polkit(n) => self.polkit(n),
             Messaggio::Vassoio(v) => {
                 self.vassoio = v;
                 // l'app si è chiusa col suo menù aperto
@@ -325,6 +376,12 @@ impl App {
             self.chiudi_isle = None;
             self.chiudi();
         }
+        if self.rileggi_rapide.is_some_and(|q| adesso >= q) {
+            self.rileggi_rapide = None;
+            if self.rapide_aperte().is_some() {
+                self.rapida(Comando::Leggi);
+            }
+        }
         self.aggiorna();
     }
 
@@ -343,7 +400,7 @@ impl App {
         }
         let adesso = Instant::now();
         let mut quando = if self.ultimo_giro.is_none() { adesso } else { adesso + attesa };
-        for q in [self.apri_isle.as_ref().map(|a| a.0), self.chiudi_isle].into_iter().flatten() {
+        for q in [self.apri_isle.as_ref().map(|a| a.0), self.chiudi_isle, self.rileggi_rapide].into_iter().flatten() {
             quando = quando.min(q);
         }
         if let Some((gia, token)) = self.sveglia.take() {
@@ -525,7 +582,7 @@ impl App {
                     b.scorri(&k, -120 * scatti as i32);
                 }
             }
-            Some(Azione::Isle) | None => {}
+            Some(Azione::Isle | Azione::Rapide) | None => {}
         }
     }
 }
@@ -556,6 +613,12 @@ impl App {
     /// `ancora`: il centro del pannello, in coordinate della barra. `larga`: da
     /// che larghezza parte.
     fn apri(&mut self, contenuto: Contenuto, uscita: &wl_output::WlOutput, ancora: f64, larga: f64, fisso: bool) {
+        // niente può coprire la richiesta di una password
+        let password = matches!(contenuto, Contenuto::Password(_));
+        if !password && self.password_aperta().is_some() {
+            return;
+        }
+        self.chiudi();
         let Some(b) = self.barre.iter().find(|b| b.uscita == *uscita) else { return };
         let info = self.uscite.info(uscita).and_then(|i| i.logical_size);
         let schermo = info.map_or((f64::from(b.larghezza), 720.0), |(w, h)| (f64::from(w), f64::from(h)));
@@ -563,12 +626,18 @@ impl App {
         let scala = b.scala;
         let sotto = m + self.stile.altezza.ceil() + STACCO;
         let massima = (schermo.1 - sotto - m).max(80.0);
-        let mut misura = contenuto.misura(&self.stile);
+        let mut misura = contenuto.misura(&self.stile, &self.dati());
         misura.1 = misura.1.min(massima);
         let isle = matches!(contenuto, Contenuto::Isle(_));
         // spazio per il rimbalzo della molla
         let agio = if isle { 24.0 } else { 0.0 };
         let superficie = (misura.0 + agio, (misura.1 + agio / 2.0).min(massima));
+        // la password sta al centro, un po' in alto
+        let (sotto, ancora) = if password {
+            (((schermo.1 - misura.1) * 0.4).max(0.0).round(), schermo.0 / 2.0 - m)
+        } else {
+            (sotto, ancora)
+        };
         let x = (m + ancora - superficie.0 / 2.0).round();
         let x = x.min(schermo.0 - m - superficie.0).max(m);
 
@@ -578,7 +647,12 @@ impl App {
         let ws = self.compositore.create_surface(&self.qh);
         let sfocatura =
             self.gestore_sfocatura.as_ref().map(|g| g.get_background_effect(&ws, &self.qh, SenzaEventi));
-        let nome = if isle { "trilands-isle" } else { "trilands-menu" };
+        let nome = match contenuto {
+            Contenuto::Isle(_) => "trilands-isle",
+            Contenuto::Menu(_) => "trilands-menu",
+            Contenuto::Rapide(_) => "trilands-rapide",
+            Contenuto::Password(_) => "trilands-password",
+        };
         let layer =
             self.layer_shell.create_layer_surface(&self.qh, ws, Layer::Overlay, Some(nome), Some(uscita));
         layer.set_anchor(Anchor::TOP | Anchor::LEFT);
@@ -604,6 +678,7 @@ impl App {
             teli: Vec::new(),
             zone: Vec::new(),
             puntatore: None,
+            trascina: None,
             scorri: 0.0,
             scorri_max: 0.0,
             in_volo: false,
@@ -654,9 +729,13 @@ impl App {
         p.teli.clear();
         p.zone.clear();
         p.puntatore = None;
+        p.trascina = None;
         p.layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         p.alta.meta = 0.0;
-        match &p.contenuto {
+        match &mut p.contenuto {
+            Contenuto::Rapide(a) => a.password = None,
+            // chi aspetta riceve "annullata", se non ha già avuto un sì
+            Contenuto::Password(a) => a.termina(),
             Contenuto::Menu(m) => {
                 if let Some(b) = &self.bus {
                     b.evento_menu(&m.chiave, 0, "closed");
@@ -713,10 +792,7 @@ impl App {
         if self.isle_aperta() {
             self.chiudi();
         } else {
-            let attivo = self.niri.workspaces.workspaces.values().find(|w| w.is_focused);
-            let nome = attivo.and_then(|w| w.output.clone());
-            let b = self.barre.iter().find(|b| b.nome == nome).or(self.barre.first());
-            if let Some(u) = b.map(|b| b.uscita.clone()) {
+            if let Some(u) = self.uscita_attiva() {
                 self.apri_isle(&u, true);
             }
         }
@@ -784,13 +860,14 @@ impl App {
         {
             m.voci = voci;
         }
-        self.misura_menu();
+        self.rimisura();
     }
 
-    /// Le voci sono cambiate: la superficie prende la misura nuova.
-    fn misura_menu(&mut self) {
+    /// Il contenuto è cambiato: la superficie prende la misura nuova.
+    fn rimisura(&mut self) {
+        let Some(p) = self.pannello.as_ref().filter(|p| !p.chiude) else { return };
+        let (_, h) = p.contenuto.misura(&self.stile, &self.dati());
         let Some(p) = &mut self.pannello else { return };
-        let (_, h) = p.contenuto.misura(&self.stile);
         let h = h.min(p.massima);
         p.misura.1 = h;
         p.alta.meta = h;
@@ -817,7 +894,9 @@ impl App {
         } else if let Some(t) = p.teli.iter().find(|t| t.layer.wl_surface() == s) {
             // un solo pixel trasparente, steso su tutto lo schermo
             let Ok((buffer, tela)) = self.pool.create_buffer(1, 1, 4, wl_shm::Format::Argb8888) else { return };
-            tela[..4].fill(0);
+            // dietro una password lo schermo si scurisce
+            let buio = matches!(p.contenuto, Contenuto::Password(_));
+            tela[..4].copy_from_slice(&[0, 0, 0, if buio { 120 } else { 0 }]);
             t.vista.set_destination(misura.0.max(1) as i32, misura.1.max(1) as i32);
             if buffer.attach_to(s).is_ok() {
                 t.layer.commit();
@@ -857,6 +936,7 @@ impl App {
 
     fn dipingi_pannello(&mut self) -> Result<(), Errore> {
         let Some(p) = &mut self.pannello else { return Ok(()) };
+        let d = Dati { isle: &self.isle, rapide: &self.rapide, volume: self.volume, batteria: self.batteria };
         let k = p.scala;
         let (w, h) = (p.superficie.0 as i32 * k, p.superficie.1 as i32 * k);
         let mut immagine = cairo::ImageSurface::create(cairo::Format::ARgb32, w, h)?;
@@ -872,7 +952,7 @@ impl App {
                 scorri: p.scorri,
                 sopra: sopra.as_ref(),
             };
-            pagine::disegna(&cr, &q, &p.contenuto, &self.isle, &self.stile)?
+            pagine::disegna(&cr, &q, &p.contenuto, &d, &self.stile)?
         };
         p.sporco = false;
         if !p.chiude {
@@ -914,7 +994,7 @@ impl App {
             let telo = p.teli.iter().any(|t| t.layer.wl_surface() == &e.surface);
             match e.kind {
                 PointerEventKind::Enter { serial } => self.freccia(serial),
-                PointerEventKind::Press { .. } if telo => self.chiudi(),
+                PointerEventKind::Press { .. } if telo && !matches!(p.contenuto, Contenuto::Password(_)) => self.chiudi(),
                 _ => {}
             }
             return;
@@ -924,11 +1004,24 @@ impl App {
                 p.puntatore = Some(e.position);
                 self.freccia(serial);
             }
-            PointerEventKind::Motion { .. } => p.puntatore = Some(e.position),
+            PointerEventKind::Motion { .. } => {
+                p.puntatore = Some(e.position);
+                if let Some(g) = p.trascina.clone() {
+                    self.gesto(g, e.position);
+                }
+            }
             PointerEventKind::Leave { .. } => p.puntatore = None,
+            PointerEventKind::Release { button: TASTO_SINISTRO, .. } => {
+                if p.trascina.take().is_some() {
+                    self.chiedi_volume(ComandoVolume::Leggi);
+                }
+            }
             PointerEventKind::Press { button: TASTO_SINISTRO, .. } => {
                 p.puntatore = Some(e.position);
                 if let Some(g) = p.gesto() {
+                    if matches!(g, Gesto::Cursore(_)) {
+                        p.trascina = Some(g.clone());
+                    }
                     self.gesto(g, e.position);
                 }
             }
@@ -940,13 +1033,14 @@ impl App {
                 };
                 match p.gesto() {
                     // sulle linguette la rotella cambia pagina, sui minuti li cambia
-                    Some(g @ (Gesto::Pagina(_) | Gesto::Minuti(..))) => {
+                    Some(g @ (Gesto::Pagina(_) | Gesto::Minuti(..) | Gesto::Cursore(_))) => {
                         self.scorrimento += passi;
                         let scatti = self.scorrimento.trunc();
                         self.scorrimento -= scatti;
                         match g {
                             _ if scatti == 0.0 => {}
                             Gesto::Minuti(k, _) => self.gesto(Gesto::Minuti(k, -scatti as i64), e.position),
+                            Gesto::Cursore(c) => self.sposta(c, |k| k - 0.05 * scatti),
                             _ => self.sfoglia(scatti as i32),
                         }
                     }
@@ -975,8 +1069,28 @@ impl App {
     }
 
     fn gesto(&mut self, g: Gesto, (x, _): (f64, f64)) {
-        let Some(p) = &mut self.pannello else { return };
+        let Some(p) = self.pannello.as_mut().filter(|p| !p.chiude) else { return };
         match (g, &mut p.contenuto) {
+            (Gesto::Cursore(c), _) => {
+                let zona = p.zone.iter().find(|(_, g)| *g == Gesto::Cursore(c)).map(|(z, _)| *z);
+                if let Some(z) = zona {
+                    self.sposta(c, |_| (x - z.x) / z.w);
+                }
+            }
+            (g, Contenuto::Rapide(_)) => self.gesto_rapide(g),
+            (g, Contenuto::Password(a)) => match g {
+                Gesto::Conferma => a.conferma(),
+                Gesto::Annulla => {
+                    self.chiudi();
+                    self.prossima_password();
+                }
+                Gesto::Utente => {
+                    a.utente = (a.utente + 1) % a.richiesta.utenti.len();
+                    (a.avviso, a.errore) = (String::new(), false);
+                    self.conversa();
+                }
+                _ => {}
+            },
             (Gesto::Voce(id), Contenuto::Menu(m)) => {
                 if let Some(b) = &self.bus {
                     b.evento_menu(&m.chiave, id, "clicked");
@@ -991,7 +1105,7 @@ impl App {
                 if let Some(b) = self.bus.as_ref().filter(|_| apre) {
                     b.rileggi_menu(m.chiave.clone(), id);
                 }
-                self.misura_menu();
+                self.rimisura();
             }
             (Gesto::Pagina(pg), Contenuto::Isle(i)) => {
                 i.pagina = pg;
@@ -1034,7 +1148,21 @@ impl App {
     fn tasto(&mut self, e: &KeyEvent) {
         let Some(p) = self.pannello.as_mut().filter(|p| !p.chiude) else { return };
         match e.keysym {
-            Keysym::Escape => self.chiudi(),
+            Keysym::Escape => match &mut p.contenuto {
+                Contenuto::Rapide(a) if a.sezione != Sezione::Casa => self.gesto_rapide(Gesto::Annulla),
+                Contenuto::Password(_) => self.gesto(Gesto::Annulla, (0.0, 0.0)),
+                _ => self.chiudi(),
+            },
+            k if p.contenuto.segreto().is_some() => {
+                let Some(s) = p.contenuto.segreto() else { return };
+                match k {
+                    Keysym::Return | Keysym::KP_Enter => self.gesto(Gesto::Conferma, (0.0, 0.0)),
+                    Keysym::BackSpace if self.ctrl => s.svuota(),
+                    Keysym::BackSpace => s.togli(),
+                    _ if self.ctrl => {}
+                    _ => s.aggiungi(e.utf8.as_deref().unwrap_or_default()),
+                }
+            }
             Keysym::Tab => self.sfoglia(1),
             Keysym::ISO_Left_Tab => self.sfoglia(-1),
             Keysym::Return | Keysym::KP_Enter => {
@@ -1072,6 +1200,260 @@ impl App {
         self.aggiorna();
         self.riarma();
     }
+}
+
+// ── Impostazioni rapide e password di sistema ───────────────────────────────
+impl App {
+    fn dati(&self) -> Dati<'_> {
+        Dati { isle: &self.isle, rapide: &self.rapide, volume: self.volume, batteria: self.batteria }
+    }
+
+    fn rapide_aperte(&self) -> Option<&RapideAperte> {
+        match self.pannello.as_ref().filter(|p| !p.chiude).map(|p| &p.contenuto) {
+            Some(Contenuto::Rapide(a)) => Some(a),
+            _ => None,
+        }
+    }
+
+    fn password_aperta(&self) -> Option<&Accesso> {
+        match self.pannello.as_ref().filter(|p| !p.chiude).map(|p| &p.contenuto) {
+            Some(Contenuto::Password(a)) => Some(a),
+            _ => None,
+        }
+    }
+
+    fn trascina(&self, c: Cursore) -> bool {
+        self.pannello.as_ref().is_some_and(|p| p.trascina == Some(Gesto::Cursore(c)))
+    }
+
+    fn rapida(&self, c: Comando) {
+        let _ = self.comandi_rapide.send(c);
+    }
+
+    fn uscita_attiva(&self) -> Option<wl_output::WlOutput> {
+        let attivo = self.niri.workspaces.workspaces.values().find(|w| w.is_focused);
+        let nome = attivo.and_then(|w| w.output.clone());
+        self.barre.iter().find(|b| b.nome == nome).or(self.barre.first()).map(|b| b.uscita.clone())
+    }
+
+    fn apri_rapide(&mut self, uscita: &wl_output::WlOutput) {
+        self.rapida(Comando::Leggi);
+        // l'ancora oltre il bordo: il pannello si allinea a destra
+        self.apri(Contenuto::Rapide(RapideAperte::default()), uscita, f64::from(u16::MAX), 0.0, true);
+    }
+
+    fn scorciatoia_rapide(&mut self) {
+        if self.rapide_aperte().is_some() {
+            self.chiudi();
+        } else if let Some(u) = self.uscita_attiva() {
+            self.apri_rapide(&u);
+        }
+        self.aggiorna();
+        self.riarma();
+    }
+
+    /// Sposta un cursore: `f` riceve e restituisce un valore da 0 a 1.
+    fn sposta(&mut self, c: Cursore, f: impl FnOnce(f64) -> f64) {
+        match c {
+            Cursore::Volume => {
+                let Some(v) = &mut self.volume else { return };
+                let n = (f(f64::from(v.percento) / 100.0).clamp(0.0, 1.0) * 100.0).round() as u32;
+                if n != v.percento {
+                    *v = Volume { percento: n, muto: v.muto && n == 0 };
+                    self.chiedi_volume(ComandoVolume::Metti(n));
+                }
+            }
+            Cursore::Luminosita => {
+                let Some(v) = self.rapide.luminosita else { return };
+                let n = f(v).clamp(0.01, 1.0);
+                if (n - v).abs() > 0.004 {
+                    self.rapide.luminosita = Some(n);
+                    self.rapida(Comando::Luminosita(n));
+                }
+            }
+        }
+        if let Some(p) = &mut self.pannello {
+            p.sporco = true;
+        }
+    }
+
+    fn gesto_rapide(&mut self, g: Gesto) {
+        let Some(p) = self.pannello.as_mut().filter(|p| !p.chiude) else { return };
+        let Contenuto::Rapide(a) = &mut p.contenuto else { return };
+        if !matches!(g, Gesto::Potere(_)) {
+            a.conferma = None;
+        }
+        a.errore.clear();
+        let mut fai = None;
+        match g {
+            Gesto::Sezione(s) => {
+                a.sezione = s;
+                a.password = None;
+                p.scorri = 0.0;
+                fai = (s == Sezione::Wifi).then_some(Comando::CercaReti);
+            }
+            Gesto::Annulla if a.password.is_some() => a.password = None,
+            Gesto::Annulla => {
+                a.sezione = Sezione::Casa;
+                p.scorri = 0.0;
+            }
+            Gesto::Muto => self.chiedi_volume(ComandoVolume::Muto),
+            Gesto::Tasto(t) => fai = tasto_rapido(t, &mut self.rapide),
+            Gesto::Rete(nome) => {
+                let reti = self.rapide.wifi.iter().flat_map(|w| &w.reti);
+                let Some(r) = reti.into_iter().find(|r| r.nome == nome).cloned() else { return };
+                if a.attesa.is_some() {
+                    // una alla volta
+                } else if r.attiva {
+                    fai = Some(Comando::Scollega);
+                } else if r.salvata || !r.protetta {
+                    a.attesa = Some(nome);
+                    fai = Some(Comando::Connetti(Box::new(r), None));
+                } else if r.aziendale {
+                    a.errore = "Rete aziendale: configurala con nmtui".into();
+                } else {
+                    a.password = Some((r, Segreto::default()));
+                }
+            }
+            Gesto::Conferma => {
+                if let Some((r, s)) = a.password.take_if(|(_, s)| s.testo().len() >= 8) {
+                    a.attesa = Some(r.nome.clone());
+                    fai = Some(Comando::Connetti(Box::new(r), Some(s)));
+                }
+            }
+            Gesto::Dispositivo(nome) => {
+                let tutti = self.rapide.bluetooth.iter().flat_map(|b| &b.dispositivi);
+                let d = tutti.into_iter().find(|d| d.nome == nome).cloned();
+                if a.attesa.is_none() && d.is_some() {
+                    a.attesa = Some(nome);
+                    fai = d.map(Comando::Dispositivo);
+                }
+            }
+            Gesto::Uscita(id) => fai = Some(Comando::Uscita(id)),
+            Gesto::Potere(q) => {
+                if matches!(q, Potere::Riavvia | Potere::Spegni) && a.conferma != Some(q) {
+                    a.conferma = Some(q);
+                } else {
+                    self.chiudi();
+                    match q {
+                        Potere::Blocca => fai = Some(Comando::Blocca),
+                        Potere::Sospendi => fai = Some(Comando::Sospendi),
+                        Potere::Riavvia => fai = Some(Comando::Riavvia),
+                        Potere::Spegni => fai = Some(Comando::Spegni),
+                        // niri chiede conferma da sé
+                        Potere::Esci => self.esegui(Action::Quit { skip_confirmation: false }),
+                    }
+                }
+            }
+            _ => {}
+        }
+        if let Some(c) = fai {
+            self.rapida(c);
+        }
+        self.rimisura();
+    }
+
+    fn rapide_fatto(&mut self, f: rapide::Fine) {
+        let aperte = match self.pannello.as_mut().filter(|p| !p.chiude).map(|p| &mut p.contenuto) {
+            Some(Contenuto::Rapide(a)) => Some(a),
+            _ => None,
+        };
+        match (aperte, f.errore) {
+            (Some(a), errore) => {
+                a.attesa = None;
+                a.errore = errore.unwrap_or_default();
+                if let Some(r) = f.password.filter(|_| a.sezione == Sezione::Wifi && a.password.is_none()) {
+                    a.password = Some((*r, Segreto::default()));
+                }
+                self.rimisura();
+            }
+            (None, Some(e)) => {
+                if let Some(b) = &self.bus {
+                    b.notifica("Impostazioni rapide", &e);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn polkit(&mut self, n: polkit::Notizia) {
+        match n {
+            polkit::Notizia::Nuova(r) => {
+                self.richieste.push_back(r);
+                self.prossima_password();
+            }
+            polkit::Notizia::Annullata(c) => {
+                self.richieste.retain(|r| r.cookie != c);
+                if self.password_aperta().is_some_and(|a| a.richiesta.cookie == c) {
+                    self.chiudi();
+                    self.prossima_password();
+                }
+            }
+            polkit::Notizia::Pam(numero, e) => {
+                let Some(Contenuto::Password(a)) = self.pannello.as_mut().map(|p| &mut p.contenuto) else { return };
+                // le righe di una conversazione già chiusa non contano
+                if a.conversazione.as_ref().is_none_or(|c| c.numero != numero) {
+                    return;
+                }
+                match a.pam(e) {
+                    Esito::Continua => {}
+                    Esito::Riprova => self.conversa(),
+                    Esito::Concluso(si) => {
+                        if si {
+                            let _ = a.richiesta.fine.try_send(true);
+                        }
+                        self.chiudi();
+                        self.prossima_password();
+                    }
+                }
+            }
+        }
+        if let Some(p) = &mut self.pannello {
+            p.sporco = true;
+        }
+    }
+
+    /// Comincia un tentativo con l'utente scelto.
+    fn conversa(&mut self) {
+        self.conversazioni += 1;
+        if let Some(Contenuto::Password(a)) = self.pannello.as_mut().map(|p| &mut p.contenuto) {
+            a.avvia(self.conversazioni, self.tx.clone());
+        }
+    }
+
+    /// Senza schermi la richiesta cade, e per chi aspetta è annullata.
+    fn prossima_password(&mut self) {
+        while self.password_aperta().is_none() {
+            let Some(r) = self.richieste.pop_front() else { return };
+            let Some(u) = self.uscita_attiva() else { continue };
+            self.apri(Contenuto::Password(Box::new(Accesso::nuovo(r))), &u, 0.0, 0.0, true);
+            self.conversa();
+        }
+    }
+}
+
+/// L'effetto si vede subito; la lettura dopo il comando dice com'è davvero.
+fn tasto_rapido(t: Tasto, r: &mut Rapide) -> Option<Comando> {
+    let inverti = |v: &mut bool| {
+        *v = !*v;
+        *v
+    };
+    Some(match t {
+        Tasto::Wifi => Comando::AccendiWifi(inverti(&mut r.wifi.as_mut()?.acceso)),
+        Tasto::Bluetooth => Comando::AccendiBluetooth(inverti(&mut r.bluetooth.as_mut()?.acceso)),
+        Tasto::Silenzio => Comando::Silenzio(inverti(r.silenzio.as_mut()?)),
+        Tasto::Notte => Comando::Notte(inverti(r.notte.as_mut()?)),
+        Tasto::Microfono => {
+            inverti(r.microfono_muto.as_mut()?);
+            Comando::Microfono
+        }
+        Tasto::Profilo => {
+            let (ora, tutti) = r.profilo.as_mut()?;
+            let i = tutti.iter().position(|p| p == ora).map_or(0, |i| i + 1);
+            *ora = tutti.get(i).or(tutti.first())?.clone();
+            Comando::Profilo(ora.clone())
+        }
+    })
 }
 
 fn altro_mese(g: NaiveDate, d: i32) -> NaiveDate {
@@ -1139,6 +1521,7 @@ impl OutputHandler for App {
         self.barre.retain(|b| b.uscita != uscita);
         if self.pannello.as_ref().is_some_and(|p| p.uscita == uscita) {
             self.pannello = None;
+            self.prossima_password();
         }
     }
 }
@@ -1311,6 +1694,7 @@ impl PointerHandler for App {
                 PointerEventKind::Press { button, .. } => {
                     let azione = zona(&self.barre[i].zone, e.position);
                     // un clic sulla barra chiude ciò che è aperto; su Isle ci pensa lei
+                    let aperte = self.rapide_aperte().is_some();
                     if azione != Some(Azione::Isle) {
                         self.chiudi();
                     }
@@ -1327,6 +1711,11 @@ impl PointerHandler for App {
                         }),
                         Some(Azione::Volume) => self.chiedi_volume(ComandoVolume::Muto),
                         Some(Azione::Isle) => self.clic_isle(i),
+                        Some(Azione::Rapide) if !aperte => {
+                            let u = self.barre[i].uscita.clone();
+                            self.apri_rapide(&u);
+                        }
+                        Some(Azione::Rapide) => {}
                         Some(Azione::App(_)) | None => {}
                     }
                 }

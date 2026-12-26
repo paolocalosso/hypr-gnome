@@ -91,6 +91,8 @@ pub enum ComandoVolume {
     Muto,
     /// Punti percentuali.
     Cambia(i32),
+    /// Percentuale.
+    Metti(u32),
 }
 
 pub fn volume(c: &ComandoVolume) -> Option<Volume> {
@@ -99,6 +101,12 @@ pub fn volume(c: &ComandoVolume) -> Option<Volume> {
         ComandoVolume::Leggi => {}
         ComandoVolume::Muto => {
             esegui(&["set-mute", USCITA, "toggle"]);
+        }
+        ComandoVolume::Metti(p) => {
+            esegui(&["set-volume", USCITA, &format!("{}%", p.min(&100))]);
+            if *p > 0 {
+                esegui(&["set-mute", USCITA, "0"]);
+            }
         }
         ComandoVolume::Cambia(d) => {
             let segno = if *d < 0 { '-' } else { '+' };

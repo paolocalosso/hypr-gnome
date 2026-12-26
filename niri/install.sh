@@ -35,6 +35,7 @@ done
 [[ $EUID -ne 0 ]] || { err "non lanciarlo come root: sudo viene chiesto quando serve"; exit 1; }
 
 APT_USO=(swaybg fuzzel mako-notifier swaylock brightnessctl playerctl wireplumber
+         pipewire-bin wlsunset polkitd
          xwayland xdg-desktop-portal-gnome xdg-desktop-portal-gtk)
 APT_BUILD=(git gcc clang pkg-config libudev-dev libgbm-dev libxkbcommon-dev libegl1-mesa-dev
            libwayland-dev libinput-dev libdbus-1-dev libsystemd-dev libseat-dev

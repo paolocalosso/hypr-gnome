@@ -1,5 +1,7 @@
 //! Ciò che si apre sotto la barra: le pagine di Isle e i menù delle app.
 
+pub mod comandi;
+
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
@@ -11,7 +13,11 @@ use crate::bus::VoceMenu;
 use crate::disegno::{Rett, colora, sagoma};
 use crate::icone::{self, Pixel};
 use crate::isle::{self, Isle};
+use crate::polkit::{Accesso, Segreto};
+use crate::rapide::Rapide;
+use crate::sistema::{Batteria, Volume};
 use crate::stile::{Colore, Stile};
+use comandi::{Cursore, Potere, RapideAperte, Sezione, Tasto};
 
 /// Come in Isle: pagine alte 150, sotto le linguette.
 const LARGA: f64 = 560.0;
@@ -68,6 +74,28 @@ pub enum Gesto {
     Giorno(NaiveDate),
     Voce(i32),
     Sottomenu(i32),
+    // impostazioni rapide
+    Sezione(Sezione),
+    Tasto(Tasto),
+    Cursore(Cursore),
+    Muto,
+    Rete(String),
+    Dispositivo(String),
+    Uscita(u32),
+    Potere(Potere),
+    // moduli con una password
+    Conferma,
+    Annulla,
+    Utente,
+}
+
+/// Ciò che le pagine mostrano e che non dipende dal pannello.
+#[derive(Clone, Copy)]
+pub struct Dati<'a> {
+    pub isle: &'a Isle,
+    pub rapide: &'a Rapide,
+    pub volume: Option<Volume>,
+    pub batteria: Option<Batteria>,
 }
 
 pub struct MenuAperto {
@@ -86,6 +114,8 @@ pub struct IsleAperta {
 pub enum Contenuto {
     Menu(MenuAperto),
     Isle(IsleAperta),
+    Rapide(RapideAperte),
+    Password(Box<Accesso>),
 }
 
 #[derive(Default)]
@@ -152,6 +182,22 @@ fn svg(nome: &str) -> &'static [u8] {
         "sinistra" => isle!("chevron-left-symbolic"),
         "destra" => isle!("chevron-right-symbolic"),
         "giu" => isle!("chevron-down-symbolic"),
+        "wifi" => isle!("wifi-symbolic"),
+        "wifi-spento" => isle!("wifi-off-symbolic"),
+        "bluetooth" => isle!("bluetooth-symbolic"),
+        "bluetooth-spento" => isle!("bluetooth-off-symbolic"),
+        "potenza" => isle!("gauge"),
+        "campana" => isle!("bell"),
+        "luna" => isle!("moon"),
+        "sole" => isle!("sun-symbolic"),
+        "microfono" => isle!("mic-symbolic"),
+        "microfono-muto" => isle!("mic-off-symbolic"),
+        "volume" => isle!("speaker-2-symbolic"),
+        "muto" => isle!("speaker-off-symbolic"),
+        "cassa" => isle!("speaker-device-symbolic"),
+        "lucchetto" => isle!("lock-symbolic"),
+        "spegni" => include_bytes!("../icone/power.svg"),
+        "esci" => include_bytes!("../icone/esci.svg"),
         _ => isle!("info-symbolic"),
     }
 }
@@ -224,10 +270,15 @@ fn righe_menu<'a>(voci: &'a [VoceMenu], aperti: &HashSet<i32>, livello: u32, v: 
 
 impl Contenuto {
     /// Larghezza e altezza da aperto.
-    pub fn misura(&self, st: &Stile) -> (f64, f64) {
-        let Self::Menu(m) = self else { return (LARGA, CIMA + PAGINA + PAD) };
+    pub fn misura(&self, st: &Stile, d: &Dati) -> (f64, f64) {
         let Ok(s) = cairo::ImageSurface::create(cairo::Format::A8, 1, 1) else { return (240.0, 100.0) };
         let Ok(cr) = Context::new(&s) else { return (240.0, 100.0) };
+        let m = match self {
+            Self::Menu(m) => m,
+            Self::Isle(_) => return (LARGA, CIMA + PAGINA + PAD),
+            Self::Rapide(a) => return a.misura(d),
+            Self::Password(a) => return comandi::misura_password(&cr, st, a),
+        };
         // la larghezza conta anche le voci chiuse: aprendole il menù non si allarga
         let mut tutte = Vec::new();
         fn ogni(v: &[VoceMenu], s: &mut HashSet<i32>) {
@@ -255,6 +306,15 @@ impl Contenuto {
         if matches!(self, Self::Menu(_)) { 18.0 } else { 28.0 }
     }
 
+    /// Si sta scrivendo una password.
+    pub fn segreto(&mut self) -> Option<&mut Segreto> {
+        match self {
+            Self::Rapide(a) => a.password.as_mut().map(|(_, s)| s),
+            Self::Password(a) => Some(&mut a.segreto),
+            _ => None,
+        }
+    }
+
     /// Un campo di testo è a schermo.
     pub fn scrive(&mut self) -> Option<&mut String> {
         match self {
@@ -273,7 +333,7 @@ pub struct Quadro<'a> {
     pub sopra: Option<&'a Gesto>,
 }
 
-pub fn disegna(cr: &Context, q: &Quadro, c: &Contenuto, isle: &Isle, st: &Stile) -> Result<Esito, cairo::Error> {
+pub fn disegna(cr: &Context, q: &Quadro, c: &Contenuto, d: &Dati, st: &Stile) -> Result<Esito, cairo::Error> {
     let f = q.forma;
     let raggi = [c.raggio().min(f.h / 2.0).min(f.w / 2.0); 4];
     sagoma(cr, f, raggi);
@@ -296,7 +356,9 @@ pub fn disegna(cr: &Context, q: &Quadro, c: &Contenuto, isle: &Isle, st: &Stile)
     cr.translate(t.ox, t.oy);
     match c {
         Contenuto::Menu(m) => t.menu(m, q.misura.0, f.h, q.scorri)?,
-        Contenuto::Isle(i) => t.isle(i, isle, q.scorri)?,
+        Contenuto::Isle(i) => t.isle(i, d.isle, q.scorri)?,
+        Contenuto::Rapide(a) => t.rapide(a, d, q.misura.1, q.scorri)?,
+        Contenuto::Password(a) => t.password(a, q.misura.1)?,
     }
     cr.pop_group_to_source()?;
     cr.paint_with_alpha(q.alfa.clamp(0.0, 1.0))?;
@@ -371,10 +433,10 @@ impl Tela<'_> {
         Ok(())
     }
 
-    fn campo(&self, z: Rett, testo: &str, invito: &str) -> R {
+    fn campo(&self, z: Rett, icona: &'static str, testo: &str, invito: &str) -> R {
         self.pillola(z, z.h, self.st.testo, 0.09)?;
         let cy = z.y + z.h / 2.0;
-        self.icona("piu", z.x + 17.0, cy, 12.0, (self.st.testo, 0.55))?;
+        self.icona(icona, z.x + 17.0, cy, 12.0, (self.st.testo, 0.55))?;
         let (x, max) = (z.x + 31.0, z.w - 46.0);
         if testo.is_empty() {
             self.testo(invito, x, cy, 13.0, NORMALE, (self.st.testo, 0.45), max, 0.0);
@@ -571,7 +633,7 @@ impl Tela<'_> {
     }
 
     fn promemoria(&mut self, p: &IsleAperta, isle: &Isle, scorri: f64) -> R {
-        self.campo(r(PAD, CIMA, LARGA - 2.0 * PAD, 32.0), &p.testo, "Nuovo promemoria, poi Invio")?;
+        self.campo(r(PAD, CIMA, LARGA - 2.0 * PAD, 32.0), "piu", &p.testo, "Nuovo promemoria, poi Invio")?;
         let area = r(PAD, CIMA + 40.0, LARGA - 2.0 * PAD, PAGINA - 40.0);
         if isle.compiti.is_empty() {
             self.testo("Niente da fare", LARGA / 2.0, area.y + 46.0, 13.0, FORTE, (self.st.testo, 0.55), 300.0, 0.5);
@@ -652,7 +714,7 @@ impl Tela<'_> {
         let w = LARGA - PAD - x;
         let nome = maiuscola(&p.giorno.format_localized("%A %-d %B", l).to_string());
         self.testo(&nome, x + 4.0, y0 + 9.0, 14.0, FORTE, (self.st.testo, 1.0), w, 0.0);
-        self.campo(r(x, y0 + 24.0, w, 30.0), &p.testo, "Nuovo evento: Cena 20:00")?;
+        self.campo(r(x, y0 + 24.0, w, 30.0), "piu", &p.testo, "Nuovo evento: Cena 20:00")?;
         let area = r(x, y0 + 62.0, w, PAGINA - 62.0);
         let eventi: Vec<_> = isle.del_giorno(p.giorno).collect();
         if eventi.is_empty() {
@@ -745,10 +807,16 @@ mod tests {
 
     fn prova(c: &Contenuto, isle: &Isle, scorri: f64) -> Esito {
         let st = Stile::default();
-        let (w, h) = c.misura(&st);
+        let d = Dati { isle, rapide: &Rapide::default(), volume: None, batteria: None };
+        prova_con(c, &d, scorri)
+    }
+
+    fn prova_con(c: &Contenuto, d: &Dati, scorri: f64) -> Esito {
+        let st = Stile::default();
+        let (w, h) = c.misura(&st, d);
         let s = cairo::ImageSurface::create(cairo::Format::ARgb32, w as i32, h as i32).unwrap();
         let q = Quadro { forma: r(0.0, 0.0, w, h), misura: (w, h), alfa: 1.0, scorri, sopra: None };
-        let e = disegna(&Context::new(&s).unwrap(), &q, c, isle, &st).unwrap();
+        let e = disegna(&Context::new(&s).unwrap(), &q, c, d, &st).unwrap();
         for (z, g) in &e.zone {
             assert!(z.x >= 0.0 && z.y >= 0.0 && z.x + z.w <= w && z.y + z.h <= h, "{g:?} fuori: {z:?}");
         }
@@ -774,6 +842,57 @@ mod tests {
         assert!(e.zone.iter().any(|z| z.1 == Gesto::Completa(8, true)));
         let e = prova(&apri(Pagina::Calendario), &isle, 0.0);
         assert!(e.zone.iter().any(|z| z.1 == Gesto::Giorno(giorno)) && e.zone.iter().any(|z| z.1 == Gesto::TogliEvento(5)));
+    }
+
+    #[test]
+    fn rapide_e_password() {
+        use crate::polkit::{Pam, Richiesta, Utente};
+        use crate::rapide::{Bluetooth, Uscita, Wifi, tests::rete};
+        let rapide = Rapide {
+            wifi: Some(Wifi { acceso: true, reti: (0..12).map(|i| rete(&format!("rete {i}"), 50, i == 0, false)).collect(), attende: false }),
+            bluetooth: Some(Bluetooth::default()),
+            profilo: Some(("balanced".into(), vec![])),
+            luminosita: Some(0.0),
+            silenzio: Some(true),
+            notte: Some(false),
+            microfono_muto: Some(true),
+            uscite: vec![Uscita { id: 1, nome: "a".into(), attiva: true }, Uscita { id: 2, nome: "b ".repeat(90), attiva: false }],
+        };
+        let isle = Isle::default();
+        let pieno = Dati { isle: &isle, rapide: &rapide, volume: Some(Volume { percento: 140, muto: false }), batteria: None };
+        let vuoto = Dati { rapide: &Rapide::default(), volume: None, ..pieno };
+        let gesti = |a: RapideAperte, d: &Dati, s: f64| {
+            prova_con(&Contenuto::Rapide(a), d, s).zone.into_iter().map(|z| z.1).collect::<Vec<_>>()
+        };
+        for sezione in [Sezione::Casa, Sezione::Wifi, Sezione::Bluetooth, Sezione::Uscite, Sezione::Spegni] {
+            for d in [&pieno, &vuoto] {
+                gesti(RapideAperte { sezione, errore: "x".into(), ..Default::default() }, d, 0.0);
+            }
+        }
+        let g = gesti(RapideAperte::default(), &pieno, 0.0);
+        assert!(g.contains(&Gesto::Cursore(Cursore::Volume)) && g.contains(&Gesto::Tasto(Tasto::Microfono)));
+        // senza hardware restano blocca e spegni
+        assert_eq!(gesti(RapideAperte::default(), &vuoto, 0.0).len(), 2);
+        let g = gesti(RapideAperte { sezione: Sezione::Wifi, ..Default::default() }, &pieno, 999.0);
+        assert!(g.contains(&Gesto::Rete("rete 11".into())) && !g.contains(&Gesto::Rete("rete 0".into())));
+        // la password troppo corta non si può mandare
+        for (p, si) in [("corta", false), ("abbastanza", true)] {
+            let mut s = Segreto::default();
+            s.aggiungi(p);
+            let a = RapideAperte { sezione: Sezione::Wifi, password: Some((rete("x", 1, false, false), s)), ..Default::default() };
+            assert_eq!(gesti(a, &pieno, 0.0).contains(&Gesto::Conferma), si);
+        }
+
+        let (fine, _r) = async_channel::bounded(1);
+        let r = Richiesta {
+            cookie: "c".into(), messaggio: "molto lungo ".repeat(80), azione: "org.x".into(),
+            utenti: vec![Utente("a".into()), Utente("b".into())], fine,
+        };
+        let mut a = Accesso::nuovo(r);
+        let chiede = |a| prova_con(&Contenuto::Password(Box::new(a)), &vuoto, 0.0).zone.iter().any(|z| z.1 == Gesto::Conferma);
+        a.pam(Pam::Chiede("Password:".into(), true));
+        a.segreto.aggiungi(&"x".repeat(400));
+        assert!(chiede(a));
     }
 
     #[test]

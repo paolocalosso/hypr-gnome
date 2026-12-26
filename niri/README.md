@@ -30,6 +30,8 @@ niri non è nei repository Ubuntu: `--system` lo compila dal tag `v26.04` insiem
 | Tema `css/vince_mag-dark-gruvbox` | app GTK, menù col blur, barra, launcher, notifiche, cursore |
 | AppIndicator | icone e menù delle app nella barra |
 | Isle | musica, timer, promemoria e calendario sotto l'orologio |
+| Impostazioni rapide | pannello della barra, `Super+S` |
+| Finestra della password di sistema | la mostra la barra |
 | Launchpad Search | provvisorio: fuzzel |
 
 I valori sono quelli **predefiniti** delle estensioni: se in GNOME li hai cambiati,
@@ -60,6 +62,23 @@ riscritto a ogni avvio: i valori si cambiano da Open Bar in GNOME.
 **Icone delle app** (pCloud, Telegram…): clic sinistro apre l'app, o il menù se non
 ha altro; clic destro il menù; rotella e clic centrale vanno all'app. I sottomenù si
 aprono sul posto. Le icone vengono dal tema scelto in GNOME.
+
+## Impostazioni rapide
+
+Clic su rete o batteria, oppure `Super+S`. Si vede solo ciò che il PC ha:
+
+- volume e uscita audio, luminosità (si trascinano, o rotella);
+- Wi-Fi: reti, password, collega e scollega; Bluetooth: i dispositivi già abbinati;
+- profilo energetico, non disturbare (passano solo le notifiche urgenti), luce
+  notturna, microfono;
+- blocca, sospendi (blocca prima), esci, riavvia e spegni (questi due con due clic).
+
+## Password di sistema
+
+Quando un'app chiede i permessi di amministratore, compare la finestra della password.
+La barra non la verifica e non la salva: la passa all'helper di polkit, che fa il
+controllo, e la cancella dalla memoria. `Esc` annulla; dopo tre errori si annulla da sé.
+Con più amministratori, un clic sul nome passa al prossimo.
 
 ## Isle
 
@@ -101,6 +120,7 @@ sessioni. Apertura (al passaggio o al clic), ritardo e testi seguono le preferen
 | `Super+C` | centra |
 | `Super+V` | affianca o libera questa finestra |
 | `Super+I` | apre / chiude Isle |
+| `Super+S` | impostazioni rapide |
 | `Super+O` | panoramica |
 | `Super+1…5` | workspace |
 | `Super+Shift+?` | elenco completo |
@@ -131,7 +151,10 @@ niri ricarica la configurazione a ogni salvataggio. Se qualcosa non va:
   e notifiche. Appunti e assistente, per sicurezza, `isled` li concede solo a GNOME Shell.
 - Il calendario mostra gli eventi creati in Isle, non quelli degli account online.
 - La barra non ha Global Menu e non si nasconde.
-- Nessun agente per le password di sistema (polkit) né impostazioni rapide.
+- Un dispositivo Bluetooth nuovo si abbina da GNOME o con `bluetoothctl`; le reti
+  aziendali (802.1X) si configurano con `nmtui`. Niente VPN, né modalità aereo.
+- La luce notturna si accende a mano, senza orari.
+- Se la barra non è in esecuzione, nessuno chiede la password: le app ricevono un rifiuto.
 
 ## Togliere
 

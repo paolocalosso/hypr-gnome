@@ -169,6 +169,8 @@ binds {
 
     Mod+T hotkey-overlay-title="Terminale" { spawn-sh "for t in xdg-terminal-exec ptyxis tabby foot; do command -v $t >/dev/null && exec $t; done"; }
     Mod+I hotkey-overlay-title="Isle" { spawn-sh "pkill -USR2 -x trilands"; }
+    // come in GNOME; WINCH è innocuo se la barra è vecchia e non lo conosce
+    Mod+S hotkey-overlay-title="Impostazioni rapide" { spawn-sh "pkill -WINCH -x trilands"; }
     Mod+D hotkey-overlay-title="Launcher" { spawn-sh "exec fuzzel --config ~/.config/niri/fuzzel.ini"; }
     Mod+E hotkey-overlay-title="File" { spawn-sh "exec xdg-open ~"; }
     Super+Alt+L hotkey-overlay-title="Blocca lo schermo" { spawn "swaylock" "-f" "-c" "1b1d1c"; }
