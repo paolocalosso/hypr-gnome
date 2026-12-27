@@ -35,13 +35,86 @@
     <key name="transition-effect" type="s">
       <choices>
         <choice value="none"/>
+        <choice value="random"/>
         <choice value="fade"/>
         <choice value="zoom"/>
         <choice value="wipe"/>
         <choice value="center"/>
+        <choice value="grow"/>
+        <choice value="outer"/>
+        <choice value="diagonal"/>
+        <choice value="wave"/>
+        <choice value="stripes"/>
+        <choice value="blinds"/>
+        <choice value="honeycomb"/>
+        <choice value="iris"/>
+        <choice value="ripple"/>
+        <choice value="dissolve"/>
+        <choice value="pixelate"/>
       </choices>
       <default>'zoom'</default>
       <summary>Effetto di comparsa del nuovo sfondo</summary>
+    </key>
+    <key name="transition-origin" type="s">
+      <choices>
+        <choice value="center"/>
+        <choice value="cursor"/>
+        <choice value="random"/>
+        <choice value="top-left"/>
+        <choice value="top-right"/>
+        <choice value="bottom-left"/>
+        <choice value="bottom-right"/>
+      </choices>
+      <default>'center'</default>
+      <summary>Punto da cui partono cerchio, iride, nido d'ape e goccia</summary>
+    </key>
+    <key name="transition-angle" type="i">
+      <range min="0" max="359"/>
+      <default>30</default>
+      <summary>Direzione di tendina inclinata, onda, strisce e veneziana (gradi, 0 = verso destra, 90 = verso il basso)</summary>
+    </key>
+    <key name="picker-mode" type="s">
+      <choices>
+        <choice value="window"/>
+        <choice value="fullscreen"/>
+      </choices>
+      <default>'window'</default>
+      <summary>Picker nel riquadro o a tutto schermo</summary>
+    </key>
+    <key name="picker-layout" type="s">
+      <choices>
+        <choice value="carousel"/>
+        <choice value="slices"/>
+        <choice value="coverflow"/>
+        <choice value="grid"/>
+        <choice value="hexagon"/>
+      </choices>
+      <default>'carousel'</default>
+      <summary>Disposizione delle anteprime nel picker</summary>
+    </key>
+    <key name="picker-animation" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="popin"/>
+        <choice value="slide-up"/>
+        <choice value="slide-down"/>
+        <choice value="gnomed"/>
+        <choice value="unroll"/>
+        <choice value="fade"/>
+      </choices>
+      <default>'auto'</default>
+      <summary>Animazione di apertura e chiusura del picker</summary>
+    </key>
+    <key name="thumb-animation" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="cascade"/>
+        <choice value="drop"/>
+        <choice value="spread"/>
+        <choice value="fade"/>
+      </choices>
+      <default>'none'</default>
+      <summary>Entrata delle anteprime all'apertura del picker</summary>
     </key>
     <key name="transition-duration" type="i">
       <range min="150" max="3000"/>

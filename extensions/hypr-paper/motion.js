@@ -98,6 +98,13 @@ export function releaseMotion() {
     _settings = null;
 }
 
+// St.ReducedMotion non c'è in tutte le versioni di GNOME Shell supportate.
+function reducedMotion() {
+    const st = St.Settings.get();
+    return !st.enable_animations ||
+        (St.ReducedMotion !== undefined && st.reducedMotion === St.ReducedMotion.REDUCE);
+}
+
 function motionActive() {
     const ext = Main.extensionManager.lookup(UUID);
     return ext?.state === (ExtensionState.ACTIVE ?? ExtensionState.ENABLED);
@@ -111,8 +118,7 @@ function motionActive() {
  * l'animazione del picker. Chiudendo, `onDone` arriva a fine animazione.
  */
 export function animate(actor, monitor, kind = 'open', onDone = null) {
-    if (!motionActive() || St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE ||
-        !St.Settings.get().enable_animations)
+    if (!motionActive() || reducedMotion())
         return null;
     const s = motionSettings();
     if (!s)
@@ -158,6 +164,55 @@ export function animate(actor, monitor, kind = 'open', onDone = null) {
             actor.opacity = fade ? Math.round(clamp01(v) * 255) : 255;
         };
     }
+    return run(actor, apply, curve, duration, kind, onDone);
+}
+
+// Animazioni proprie del picker: durata e curva di apertura e chiusura
+const BUILTIN = {
+    open: {duration: 420, curve: [0.05, 0.9, 0.1, 1.05]},
+    close: {duration: 240, curve: [0.4, 0, 0.2, 1]},
+};
+
+/**
+ * Come `animate`, con uno stile scelto nelle preferenze del picker (vedi
+ * PANEL_ANIMATIONS in catalog.js) invece delle impostazioni di Hypr Motion.
+ */
+export function animateBuiltin(actor, monitor, style, kind = 'open', onDone = null) {
+    if (reducedMotion())
+        return null;
+    const fade = v => (actor.opacity = Math.round(clamp01(v) * 255));
+    const slide = side => {
+        const [, w] = actor.get_preferred_width(-1);
+        const [, h] = actor.get_preferred_height(w);
+        const dy = side * (monitor.height + h) / 2;
+        return v => (actor.translation_y = dy * (1 - v));
+    };
+    const styles = {
+        'popin': () => v => {
+            actor.scale_x = actor.scale_y = 0.7 + 0.3 * v;
+            fade(v);
+        },
+        'slide-up': () => slide(1),
+        'slide-down': () => slide(-1),
+        'gnomed': () => v => {
+            actor.scale_y = Math.max(0.01, v);
+            fade(v * 2);
+        },
+        'unroll': () => v => {
+            actor.scale_x = Math.max(0.01, v);
+            fade(v * 2);
+        },
+        'fade': () => fade,
+    };
+    if (!styles[style])
+        return null;
+    actor.set_pivot_point(0.5, 0.5);
+    const {duration, curve} = BUILTIN[kind];
+    return run(actor, styles[style](), makeBezier(curve), duration, kind, onDone);
+}
+
+// Porta `apply` da 0 a 1 (aprendo) o da 1 a 0 (chiudendo) lungo la curva.
+function run(actor, apply, curve, duration, kind, onDone) {
     // v = quanto il pannello è "presente": aprendo da 0 a 1, chiudendo da 1 a 0.
     const at = kind === 'close' ? p => apply(1 - curve(p)) : p => apply(curve(p));
 

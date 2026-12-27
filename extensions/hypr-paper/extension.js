@@ -14,12 +14,16 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 
-import {animate, releaseMotion} from './motion.js';
+import {animate, animateBuiltin, releaseMotion} from './motion.js';
+import {EFFECTS, LAYOUTS, nameOf} from './catalog.js';
+import {makeLayout, ROW_LAYOUTS} from './layouts.js';
+import {addShape, isShaderEffect, transitionEffect} from './shaders.js';
 
 const IMAGE_EXT = /\.(jpe?g|png|webp|bmp|gif|tiff?|avif|jxl|heic)$/i;
 const THUMB_W = 480;            // risoluzione reale delle miniature (HiDPI)
 const THUMB_H = 270;
-const GAP = 22;
+const BIG_W = 800;              // a tutto schermo le anteprime sono più grandi
+const BIG_H = 450;
 const ANIM_MS = 260;
 
 // Blur dietro al riquadro del picker: con la build di Blur my Shell che ha
@@ -128,7 +132,11 @@ class WallpaperBackend {
                 const path = GLib.build_filenamev([this.dir, name]);
                 const mtime = info.get_attribute_uint64('time::modified');
                 const hash = GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, `${path}:${mtime}`, -1);
-                out.push({name, path, thumb: GLib.build_filenamev([this.thumbDir, `${hash}.jpg`])});
+                out.push({
+                    name, path,
+                    thumb: GLib.build_filenamev([this.thumbDir, `${hash}.jpg`]),
+                    big: GLib.build_filenamev([this.thumbDir, `${hash}-big.jpg`]),
+                });
             }
             en.close(null);
         } catch (e) {
@@ -137,10 +145,12 @@ class WallpaperBackend {
         return out.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
     }
 
-    async makeThumbs(images) {
-        const items = images.filter(i => !exists(i.thumb)).map(i => ({src: i.path, dest: i.thumb}));
+    // key: 'thumb' (miniature) o 'big' (anteprime a tutto schermo)
+    async makeThumbs(images, key = 'thumb') {
+        const items = images.filter(i => !exists(i[key])).map(i => ({src: i.path, dest: i[key]}));
+        const [width, height] = key === 'big' ? [BIG_W, BIG_H] : [THUMB_W, THUMB_H];
         if (items.length)
-            await this._run({mode: 'thumbs', width: THUMB_W, height: THUMB_H, items});
+            await this._run({mode: 'thumbs', width, height, items});
     }
 
     _run(job) {
@@ -352,8 +362,6 @@ class Picker {
         this._hl = parseColor(settings.get_string('highlight-color'));
         this._borderW = settings.get_int('panel-border-width');
         this._borderC = parseColor(settings.get_string('panel-border-color'), [235, 219, 178, 0.10]);
-        this._tw = settings.get_int('thumb-width');
-        this._th = Math.round(this._tw * 9 / 16);
         this._images = backend.listImages();
         this._mons = sortedMonitors();
         const cur = global.display.get_current_monitor();
@@ -387,7 +395,9 @@ class Picker {
         this._root.connect('key-press-event', (_a, ev) => this._onKey(ev));
         this._root.connect('scroll-event', (_a, ev) => this._onScroll(ev));
         this._root.connect('button-press-event', (_a, ev) => {
-            if (ev.get_source() === this._root || ev.get_source() === this._bin)
+            const src = ev.get_source();
+            if (src === this._root || src === this._bin ||
+                (this._full && src === this._panel && this._outsideThumbs(ev)))
                 this.close();
             return Clutter.EVENT_PROPAGATE;
         });
@@ -401,25 +411,39 @@ class Picker {
             reactive: true,
         });
         this._root.add_child(this._bin);
+        this._buildPanel();
+    }
 
-        const vpWidth = Math.min(Math.round(area.width * 0.86), (this._tw + GAP) * 7);
-
+    // Il riquadro o, a tutto schermo, un velo grande quanto il monitor, senza
+    // bordo, angoli e ombra.
+    _buildPanel() {
+        const area = this._area;
+        this._full = this._settings.get_string('picker-mode') === 'fullscreen';
+        const background = `background-color: rgba(29, 32, 33, ${(this._settings.get_int('panel-opacity') / 100).toFixed(2)}); `;
         this._panel = new St.BoxLayout({
             style_class: 'hp-panel',
             orientation: Clutter.Orientation.VERTICAL,
-            style: `border-radius: ${this._radius + 10}px; ` +
-                `background-color: rgba(29, 32, 33, ${(this._settings.get_int('panel-opacity') / 100).toFixed(2)}); ` +
-                (this._borderW > 0
-                    ? `border: ${this._borderW}px solid ${css(this._borderC)};`
-                    : 'border-width: 0px;'),
+            style: background + (this._full
+                ? 'border-radius: 0; border-width: 0; box-shadow: none; padding: 32px 0 28px 0;'
+                : `border-radius: ${this._radius + 10}px; ` +
+                    (this._borderW > 0
+                        ? `border: ${this._borderW}px solid ${css(this._borderC)};`
+                        : 'border-width: 0px;')),
             reactive: true,
         });
+        if (this._full)
+            this._panel.set_size(area.width, area.height);
         this._bin.set_child(this._panel);
         this._applyPanelBlur();
 
         // intestazione
-        const header = new St.BoxLayout({style_class: 'hp-header'});
+        const header = new St.BoxLayout({
+            style_class: 'hp-header',
+            style: this._full ? 'padding: 0 44px;' : null,
+        });
         header.add_child(new St.Label({text: 'Sfondi', style_class: 'hp-title', y_align: Clutter.ActorAlign.CENTER}));
+        this._modeLabel = new St.Label({style_class: 'hp-dim', y_align: Clutter.ActorAlign.CENTER});
+        header.add_child(this._modeLabel);
         header.add_child(new St.Widget({x_expand: true}));
         this._dirLabel = new St.Label({text: this._backend.dir.replace(GLib.get_home_dir(), '~'), style_class: 'hp-dim', y_align: Clutter.ActorAlign.CENTER});
         header.add_child(this._dirLabel);
@@ -428,35 +452,91 @@ class Picker {
         // mappa monitor
         this._panel.add_child(this._buildMonitorMap());
 
-        // carosello
+        // anteprime, nella disposizione scelta
+        this._buildThumbs();
+
+        // nome file + suggerimenti
+        this._nameLabel = new St.Label({style_class: 'hp-name', x_align: Clutter.ActorAlign.CENTER});
+        this._panel.add_child(this._nameLabel);
+        this._panel.add_child(new St.Label({
+            style_class: 'hp-hint',
+            x_align: Clutter.ActorAlign.CENTER,
+            text: this._mons.length > 1
+                ? `←/→ scegli   ↑/↓ immagini / monitor   Invio applica   Tab / 1-9 monitor   0 tutti   R casuale   V stile   F ${this._full ? 'riquadro' : 'tutto schermo'}   E effetto   Esc chiudi`
+                : `←/→ scegli   Invio applica   R casuale   V stile   F ${this._full ? 'riquadro' : 'tutto schermo'}   E effetto   Esc chiudi`,
+        }));
+
+        this._select(this._sel, false);
+        this._refreshMonitors();
+        this._refreshZone();
+        this._refreshMode();
+    }
+
+    // Le anteprime nella disposizione scelta (layouts.js), al posto di quelle di prima.
+    _buildThumbs() {
+        const name = this._settings.get_string('picker-layout');
+        const {width, height} = this._area;
+        const rows = ROW_LAYOUTS.includes(name);
+        this._tw = this._settings.get_int('thumb-width');
+        // il resto: intestazione, mappa dei monitor, nome, suggerimenti
+        let maxH = height * 0.9 - 340;
+        if (this._full) {
+            maxH = height - 340;
+            // più grandi, ma le disposizioni a una riga devono starci in altezza
+            this._tw = rows
+                ? Math.round(this._tw * 1.2)
+                : Math.round(Math.max(120, Math.min(this._tw * 1.8, width * 0.42, maxH / 1.45 * 16 / 9)));
+        }
+        this._th = Math.round(this._tw * 9 / 16);
+        const layout = this._layout = makeLayout(name, {
+            tw: this._tw, th: this._th, radius: this._radius,
+            n: this._images.length,
+            maxW: this._full && !rows ? width : Math.round(width * (this._full ? 0.94 : 0.86)),
+            maxH: Math.max(this._th, maxH),
+            full: this._full,
+        });
+        const old = this._viewport;
         this._viewport = new St.Widget({
             style_class: 'hp-viewport',
-            width: vpWidth,
-            height: Math.round(this._th * 1.3),
+            width: layout.width,
+            height: layout.height,
             clip_to_allocation: true,
             x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+            y_expand: this._full,
         });
-        this._strip = new St.Widget({y: Math.round(this._th * 0.15)});
+        if (layout.perspective)
+            this._viewport.set_child_transform(this._perspective(layout));
+        this._strip = new St.Widget();
         this._viewport.add_child(this._strip);
-        this._panel.add_child(this._viewport);
+        if (old) {
+            this._panel.insert_child_above(this._viewport, old);
+            old.destroy();
+        } else {
+            this._panel.add_child(this._viewport);
+        }
 
-        this._thumbs = this._images.map((img, i) => {
+        this._thumbs = this._images.map((_img, i) => {
+            const at = layout.place(i, this._sel);
             const b = new St.Button({
                 style_class: 'hp-thumb hp-thumb-loading',
-                width: this._tw,
-                height: this._th,
-                x: i * (this._tw + GAP),
+                width: at.w,
+                height: layout.itemH,
+                x: at.x,
+                y: at.y,
                 pivot_point: new Graphene.Point({x: 0.5, y: 0.5}),
-                style: `border-radius: ${this._radius}px;`,
             });
+            if (layout.shape)
+                b.hpShape = addShape(b, layout.shape, layout);
             b.connect('clicked', () => {
                 this._select(i);
                 this._applySelected();
             });
             b.connect('notify::hover', () => {
-                if (i === this._sel)
+                if (i === this._sel || this._closing)
                     return;
-                b.ease({opacity: b.hover ? 230 : 150, duration: 120});
+                const {opacity} = this._layout.place(i, this._sel);
+                b.ease({opacity: b.hover ? Math.max(opacity, 230) : opacity, duration: 120});
                 this._paintThumb(i);
             });
             this._strip.add_child(b);
@@ -467,24 +547,112 @@ class Picker {
             this._viewport.add_child(new St.Label({
                 text: `Nessuna immagine in ${this._backend.dir}`,
                 style_class: 'hp-empty',
-                x: 20, y: Math.round(this._th * 0.55),
+                x: 20, y: Math.round(layout.height * 0.42),
             }));
         }
+    }
 
-        // nome file + suggerimenti
-        this._nameLabel = new St.Label({style_class: 'hp-name', x_align: Clutter.ActorAlign.CENTER});
-        this._panel.add_child(this._nameLabel);
-        this._panel.add_child(new St.Label({
-            style_class: 'hp-hint',
-            x_align: Clutter.ActorAlign.CENTER,
-            text: this._mons.length > 1
-                ? '←/→ scegli   ↑/↓ immagini / monitor   Invio applica   Tab / 1-9 monitor   0 tutti   R casuale   Esc chiudi'
-                : '←/→ scegli   Invio applica   R casuale   Esc chiudi',
-        }));
+    // Prospettiva col punto di fuga al centro della zona visibile. Quella di
+    // Clutter ce l'ha al centro di tutti gli schermi: su un monitor laterale
+    // le copertine sarebbero storte. La profondità poi si appiattisce (z ≈ 0)
+    // perché Clutter non ne aggiunga altra.
+    _perspective({width, height, perspective: d}) {
+        const m = new Graphene.Matrix();
+        const cx = width / 2, cy = height / 2;
+        // vettori riga: p' = p · M, con w' = 1 - z/d
+        m.init_from_float([
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            -cx / d, -cy / d, 0.0001, -1 / d,
+            0, 0, 0, 1,
+        ]);
+        return m;
+    }
 
+    // Entrata delle anteprime all'apertura (e quando si cambia disposizione),
+    // in ordine di distanza da quella selezionata.
+    _animateThumbs() {
+        const kind = this._settings.get_string('thumb-animation');
+        if (kind === 'none' || !St.Settings.get().enable_animations)
+            return;
+        const M = Clutter.AnimationMode;
+        const {x: cx, y: cy} = this._layout.place(this._sel, this._sel);
+        this._thumbs.forEach((b, i) => {
+            const at = this._layout.place(i, this._sel);
+            const dist = Math.hypot(at.x - cx, at.y - cy) / (this._tw * 0.6);
+            const delay = Math.round(Math.min(dist, 9) * 38);
+            const {opacity} = at;
+            b.opacity = 0;
+            b.ease({opacity, delay, duration: 260, mode: M.EASE_OUT_QUAD});
+            switch (kind) {
+            case 'cascade':
+                b.translation_y = Math.round(this._layout.itemH * 0.6);
+                b.ease({translation_y: 0, delay, duration: 480, mode: M.EASE_OUT_EXPO});
+                break;
+            case 'drop':
+                b.translation_y = -Math.round(this._layout.itemH * 0.9);
+                b.ease({translation_y: 0, delay, duration: 620, mode: M.EASE_OUT_BOUNCE});
+                break;
+            case 'spread':
+                b.translation_x = cx - at.x;
+                b.translation_y = cy - at.y;
+                b.ease({translation_x: 0, translation_y: 0, duration: 560, mode: M.EASE_OUT_QUINT});
+                break;
+            }
+        });
+    }
+
+    // Valore successivo di un'impostazione a scelta (tasti V ed E)
+    _cycle(key, list, dir) {
+        const i = list.findIndex(e => e[0] === this._settings.get_string(key));
+        this._settings.set_string(key, list[(i + dir + list.length) % list.length][0]);
+        this._refreshMode();
+    }
+
+    _refreshMode() {
+        const layout = nameOf(LAYOUTS, this._settings.get_string('picker-layout'));
+        const effect = nameOf(EFFECTS, this._settings.get_string('transition-effect'));
+        this._modeLabel.text = `Stile: ${layout}   ·   Effetto: ${effect}`;
+    }
+
+    _cycleLayout(dir) {
+        this._cycle('picker-layout', LAYOUTS, dir);
+        this._buildThumbs();
         this._select(this._sel, false);
-        this._refreshMonitors();
-        this._refreshZone();
+        this._animateThumbs();
+    }
+
+    // Riquadro ↔ tutto schermo, senza chiudere il picker
+    _toggleMode() {
+        this._openAnim?.stop();
+        this._openAnim = null;
+        this._settings.set_string('picker-mode', this._full ? 'window' : 'fullscreen');
+        this._panel.destroy();
+        this._viewport = null;
+        this._buildPanel();
+        this._openPanel();
+        this._loadThumbs();
+    }
+
+    // A tutto schermo il riquadro copre tutto: si chiude cliccando sopra o
+    // sotto le anteprime, non negli spazi tra l'una e l'altra.
+    _outsideThumbs(ev) {
+        const [, y] = ev.get_coords();
+        const [, top] = this._viewport.get_transformed_position();
+        return y < top || y > top + this._viewport.height;
+    }
+
+    // Una riga su o giù nelle disposizioni a righe; false se non ce n'è un'altra.
+    _moveRow(dir) {
+        const {cols} = this._layout;
+        const n = this._images.length;
+        if (!cols || !n)
+            return false;
+        const row = Math.floor(this._sel / cols) + dir;
+        if (row < 0 || row > Math.floor((n - 1) / cols))
+            return false;
+        this._select(Math.min(n - 1, this._sel + dir * cols));
+        return true;
     }
 
     // ↑ porta le frecce sulla mappa dei monitor, ↓ le riporta sul carosello.
@@ -630,24 +798,34 @@ class Picker {
         if (!n)
             return;
         this._sel = (i + n) % n;
-        const vw = this._viewport.width;
-        const tx = Math.round(vw / 2 - (this._sel * (this._tw + GAP) + this._tw / 2));
         const dur = animate ? ANIM_MS : 0;
-        this._strip.ease({translation_x: tx, duration: dur, mode: Clutter.AnimationMode.EASE_OUT_QUINT});
+        const mode = Clutter.AnimationMode.EASE_OUT_QUINT;
+        const {x, y} = this._layout.scroll(this._sel);
+        this._strip.ease({translation_x: x, translation_y: y, duration: dur, mode});
         this._thumbs.forEach((b, j) => {
             const on = j === this._sel;
             on ? b.add_style_pseudo_class('checked') : b.remove_style_pseudo_class('checked');
             this._paintThumb(j);
+            const at = this._layout.place(j, this._sel);
             b.ease({
-                scale_x: on ? 1.12 : 0.9,
-                scale_y: on ? 1.12 : 0.9,
-                opacity: on ? 255 : 150,
+                x: at.x,
+                width: at.w,
+                scale_x: at.scale,
+                scale_y: at.scale,
+                rotation_angle_y: at.rot,
+                opacity: at.opacity,
                 duration: dur,
-                mode: Clutter.AnimationMode.EASE_OUT_QUINT,
+                mode,
             });
-            if (on)
-                this._strip.set_child_above_sibling(b, null);
         });
+        if (this._layout.perspective) {
+            // le copertine più vicine a quella scelta stanno davanti
+            this._thumbs.map((b, j) => [Math.abs(j - this._sel), b])
+                .sort((a, b) => b[0] - a[0])
+                .forEach(([, b]) => this._strip.set_child_above_sibling(b, null));
+        } else {
+            this._strip.set_child_above_sibling(this._thumbs[this._sel], null);
+        }
         this._nameLabel.text = this._images[this._sel].name;
         this._refreshMonitors();
     }
@@ -657,24 +835,35 @@ class Picker {
         const img = this._images[i];
         if (!b || !img)
             return;
-        let st = `border-radius: ${this._radius}px;`;
+        let border = null;
+        if (i === this._sel)
+            border = this._zone === 'monitors' ? 0.45 : 1;
+        else if (b.hover)
+            border = 0.55;
+        // con una sagoma il bordo lo disegna lo shader, non il CSS
+        let st = b.hpShape ? 'border-width: 0; border-radius: 0;' : `border-radius: ${this._radius}px;`;
         if (img.ready) {
             b.remove_style_class_name('hp-thumb-loading');
-            st = `background-image: url("${uriOf(img.thumb)}"); ${st}`;
+            st = `background-image: url("${uriOf(img.shown)}"); ${st}`;
         }
-        if (i === this._sel && this._zone === 'monitors')
-            st += ` border-color: ${css(this._hl, 0.45)};`;
-        else if (i === this._sel)
-            st += ` border-color: ${css(this._hl)};`;
-        else if (b.hover)
-            st += ` border-color: ${css(this._hl, 0.55)};`;
+        if (b.hpShape) {
+            const [r, g, bl, a] = this._hl;
+            b.hpShape.setUniforms({
+                border: [border === null ? 0 : 3],
+                border_color: [r / 255, g / 255, bl / 255, a * (border ?? 0)],
+            });
+        } else if (border !== null) {
+            st += ` border-color: ${css(this._hl, border)};`;
+        }
         b.style = st;
     }
 
     async _loadThumbs() {
         const paint = () => {
             this._images.forEach((img, i) => {
-                img.ready = exists(img.thumb);
+                // finché la versione grande non c'è si mostra la miniatura
+                img.shown = this._full && exists(img.big) ? img.big : img.thumb;
+                img.ready = exists(img.shown);
                 this._paintThumb(i);
             });
             this._refreshMonitors();
@@ -682,6 +871,10 @@ class Picker {
         paint();
         try {
             await this._backend.makeThumbs(this._images);
+            if (this._full && !this._closing) {
+                paint();
+                await this._backend.makeThumbs(this._images, 'big');
+            }
         } catch (e) {
             console.warn(`[hypr-paper] miniature: ${e.message}`);
         }
@@ -722,10 +915,14 @@ class Picker {
                 this._select(this._sel + 1);
             return Clutter.EVENT_STOP;
         case Clutter.KEY_Up: case Clutter.KEY_k: case Clutter.KEY_w:
-            this._setZone('monitors');
+            if (this._zone === 'monitors' || !this._moveRow(-1))
+                this._setZone('monitors');
             return Clutter.EVENT_STOP;
         case Clutter.KEY_Down: case Clutter.KEY_j: case Clutter.KEY_s:
-            this._setZone('images');
+            if (this._zone === 'images')
+                this._moveRow(1);
+            else
+                this._setZone('images');
             return Clutter.EVENT_STOP;
         case Clutter.KEY_Home:
             this._select(0);
@@ -746,6 +943,15 @@ class Picker {
         case Clutter.KEY_r: case Clutter.KEY_R:
             if (this._images.length > 1)
                 this._select(Math.floor(Math.random() * this._images.length));
+            return Clutter.EVENT_STOP;
+        case Clutter.KEY_v: case Clutter.KEY_V:
+            this._cycleLayout(shift ? -1 : 1);
+            return Clutter.EVENT_STOP;
+        case Clutter.KEY_f: case Clutter.KEY_F:
+            this._toggleMode();
+            return Clutter.EVENT_STOP;
+        case Clutter.KEY_e: case Clutter.KEY_E:
+            this._cycle('transition-effect', EFFECTS, shift ? -1 : 1);
             return Clutter.EVENT_STOP;
         }
         if (s >= Clutter.KEY_1 && s <= Clutter.KEY_9) {
@@ -779,13 +985,26 @@ class Picker {
         this._grab = Main.pushModal(this._root, {actionMode: Shell.ActionMode.SYSTEM_MODAL});
         this._root.grab_key_focus();
         this._root.ease({opacity: 255, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-        // Con Hypr Motion attiva il pannello si apre come le finestre (stile, durata e curva di Hypr Motion)
-        this._openAnim = animate(this._panel, this._area, 'open');
+        this._openPanel();
+    }
+
+    _openPanel() {
+        this._animateThumbs();
+        this._openAnim = this._animatePanel('open');
         if (this._openAnim)
             return;
         this._panel.set_pivot_point(0.5, 0.5);
         this._panel.scale_x = this._panel.scale_y = 0.94;
         this._panel.ease({scale_x: 1, scale_y: 1, duration: 260, mode: Clutter.AnimationMode.EASE_OUT_BACK});
+    }
+
+    // L'animazione scelta nelle preferenze; con "auto" quella di Hypr Motion, se
+    // attiva (stile, durata e curva delle finestre). null: resta quella classica.
+    _animatePanel(kind, onDone = null) {
+        const style = this._settings.get_string('picker-animation');
+        return style === 'auto'
+            ? animate(this._panel, this._area, kind, onDone)
+            : animateBuiltin(this._panel, this._area, style, kind, onDone);
     }
 
     close() {
@@ -798,8 +1017,8 @@ class Picker {
             Main.popModal(this._grab);
             this._grab = null;
         }
-        // Con Hypr Motion attiva si chiude come le finestre; il velo scuro sfuma nello stesso tempo
-        this._closeAnim = animate(this._panel, this._area, 'close', () => this._finishClose());
+        // il velo scuro sfuma nello stesso tempo del riquadro
+        this._closeAnim = this._animatePanel('close', () => this._finishClose());
         if (this._closeAnim) {
             this._root.ease({opacity: 0, duration: this._closeAnim.duration, mode: Clutter.AnimationMode.EASE_IN_CUBIC});
             return;
@@ -887,7 +1106,12 @@ class WallpaperFx {
     }
 
     async _run(path, target) {
-        const effect = this._settings.get_string('transition-effect');
+        let effect = this._settings.get_string('transition-effect');
+        if (effect === 'random') {
+            const all = EFFECTS.map(e => e[0]).filter(e => e !== 'none' && e !== 'random' && e !== this._lastRandom);
+            effect = this._lastRandom = all[Math.floor(Math.random() * all.length)];
+        }
+        const pointer = global.get_pointer();   // subito: poi il mouse si sposta
         const dur = this._settings.get_int('transition-duration');
         const group = Main.layoutManager._backgroundGroup;
         const mons = sortedMonitors();
@@ -930,7 +1154,7 @@ class WallpaperFx {
             return;
         }
 
-        const layers = ready.map((j, k) => this._play(group, j, effect, dur, k * 90));
+        const layers = ready.map((j, k) => this._play(group, j, effect, dur, k * 90, pointer));
         await Promise.all(layers.map(l => l.done));
         if (!this._alive)
             return;
@@ -954,7 +1178,68 @@ class WallpaperFx {
         }
     }
 
-    _play(group, {m, dest}, effect, dur, delay) {
+    // Punto di partenza sul monitor, da 0 a 1 nelle due direzioni
+    _origin(m, [px, py]) {
+        const clamp = v => Math.max(0, Math.min(1, v));
+        const where = this._settings.get_string('transition-origin');
+        switch (where) {
+        case 'cursor':
+            return [clamp((px - m.x) / m.width), clamp((py - m.y) / m.height)];
+        case 'random':
+            return [Math.random(), Math.random()];
+        case 'center':
+            return [0.5, 0.5];
+        default:
+            return [where.endsWith('right') ? 1 : 0, where.startsWith('bottom') ? 1 : 0];
+        }
+    }
+
+    // Fa scorrere `progress` da 0 a 1 nello shader; onDone arriva sempre, una volta sola.
+    _runShader(actor, m, effect, dur, delay, pointer, onDone) {
+        const shader = transitionEffect(effect, {
+            width: m.width, height: m.height,
+            origin: this._origin(m, pointer),
+            angle: this._settings.get_int('transition-angle'),
+            seed: Math.random() * 10,
+        });
+        actor.add_effect_with_name('hp-transition', shader);
+        const timeline = new Clutter.Timeline({
+            actor, duration: dur, delay,
+            progress_mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD,
+        });
+        let safetyId = 0;
+        let done = false;
+        const finish = destroyed => {
+            if (done)
+                return;
+            done = true;
+            if (safetyId) {
+                GLib.source_remove(safetyId);
+                this._timeouts.delete(safetyId);
+            }
+            timeline.stop();
+            if (!destroyed)
+                actor.remove_effect(shader);
+            onDone();
+        };
+        timeline.connect('new-frame', () => {
+            if (!done)
+                shader.setUniforms({progress: [timeline.get_progress()]});
+        });
+        timeline.connect('completed', () => finish(false));
+        actor.connect('destroy', () => finish(true));
+        // schermo spento o senza fotogrammi: lo sfondo si applica lo stesso
+        safetyId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, dur + delay + 1000, () => {
+            this._timeouts.delete(safetyId);
+            safetyId = 0;
+            finish(false);
+            return GLib.SOURCE_REMOVE;
+        });
+        this._timeouts.add(safetyId);
+        timeline.start();
+    }
+
+    _play(group, {m, dest}, effect, dur, delay, pointer) {
         const clip = new St.Widget({
             x: m.x, y: m.y, width: m.width, height: m.height,
             clip_to_allocation: true,
@@ -970,6 +1255,10 @@ class WallpaperFx {
         clip.connect('destroy', () => this._layers.delete(clip));
 
         const done = new Promise(resolve => {
+            if (isShaderEffect(effect) && St.Settings.get().enable_animations) {
+                this._runShader(img, m, effect, dur, delay, pointer, resolve);
+                return;
+            }
             const base = {duration: dur, delay, onStopped: () => resolve()};
             switch (effect) {
             case 'fade':

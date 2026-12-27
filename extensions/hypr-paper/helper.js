@@ -18,7 +18,19 @@ function cover(pb, w, h) {
     const sh = Math.max(h, Math.ceil(ih * s));
     const scaled = pb.scale_simple(sw, sh, GdkPixbuf.InterpType.BILINEAR);
     const ox = Math.floor((sw - w) / 2), oy = Math.floor((sh - h) / 2);
-    return scaled.new_subpixbuf(ox, oy, w, h);
+    return flatten(scaled.new_subpixbuf(ox, oy, w, h));
+}
+
+// Via la trasparenza (su nero): il JPEG non la prevede, i caricatori nuovi
+// (glycin) rifiutano di salvarla e copy_area non copia da RGBA a RGB.
+function flatten(pb) {
+    if (!pb.get_has_alpha())
+        return pb;
+    const w = pb.get_width(), h = pb.get_height();
+    const out = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, false, 8, w, h);
+    out.fill(0x000000ff);
+    pb.composite(out, 0, 0, w, h, 0, 0, 1, 1, GdkPixbuf.InterpType.NEAREST, 255);
+    return out;
 }
 
 function thumbs(job) {
