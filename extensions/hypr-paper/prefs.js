@@ -6,6 +6,10 @@ import GLib from 'gi://GLib';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import {
+    ANGLE_EFFECTS, EFFECTS, LAYOUTS, MODES, ORIGIN_EFFECTS, ORIGINS, PANEL_ANIMATIONS, THUMB_ANIMATIONS,
+} from './catalog.js';
+
 export default class HyprPaperPrefs extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const s = this.getSettings();
@@ -62,6 +66,11 @@ export default class HyprPaperPrefs extends ExtensionPreferences {
         const win = new Adw.PreferencesGroup({title: 'Finestra di scelta'});
         page.add(win);
 
+        win.add(this._comboRow(s, 'picker-mode', 'Visualizzazione', MODES, 'Nel picker si cambia con F'));
+        win.add(this._comboRow(s, 'picker-layout', 'Stile', LAYOUTS, 'Nel picker si cambia con V'));
+        win.add(this._comboRow(s, 'picker-animation', 'Apertura e chiusura', PANEL_ANIMATIONS));
+        win.add(this._comboRow(s, 'thumb-animation', 'Entrata delle anteprime', THUMB_ANIMATIONS));
+
         const bw = new Adw.SpinRow({
             title: 'Spessore bordo',
             subtitle: 'px, 0 = nessun bordo',
@@ -97,24 +106,17 @@ export default class HyprPaperPrefs extends ExtensionPreferences {
         // ── transizione
         const fx = new Adw.PreferencesGroup({title: 'Comparsa del nuovo sfondo'});
         page.add(fx);
-        const effects = [
-            ['none', 'Nessuno'],
-            ['fade', 'Dissolvenza'],
-            ['zoom', 'Zoom (stile Hyprland)'],
-            ['wipe', 'Tendina da sinistra'],
-            ['center', 'Apertura dal centro'],
-        ];
-        const combo = new Adw.ComboRow({
-            title: 'Effetto',
-            model: Gtk.StringList.new(effects.map(e => e[1])),
+        fx.add(this._comboRow(s, 'transition-effect', 'Effetto', EFFECTS, 'Nel picker si cambia con E'));
+        const origin = this._comboRow(s, 'transition-origin', 'Punto di partenza', ORIGINS,
+            'Cerchi, iride, nido d\'ape, goccia');
+        fx.add(origin);
+        const angle = new Adw.SpinRow({
+            title: 'Direzione',
+            subtitle: 'gradi: 0 = verso destra, 90 = verso il basso (tendina inclinata, onda, strisce, veneziana)',
+            adjustment: new Gtk.Adjustment({lower: 0, upper: 359, step_increment: 15, page_increment: 45}),
         });
-        const syncCombo = () => {
-            const i = effects.findIndex(e => e[0] === s.get_string('transition-effect'));
-            combo.selected = Math.max(0, i);
-        };
-        syncCombo();
-        combo.connect('notify::selected', () => s.set_string('transition-effect', effects[combo.selected][0]));
-        fx.add(combo);
+        s.bind('transition-angle', angle, 'value', Gio.SettingsBindFlags.DEFAULT);
+        fx.add(angle);
 
         const dur = new Adw.SpinRow({
             title: 'Durata',
@@ -123,12 +125,14 @@ export default class HyprPaperPrefs extends ExtensionPreferences {
         });
         s.bind('transition-duration', dur, 'value', Gio.SettingsBindFlags.DEFAULT);
         fx.add(dur);
-        const syncDur = () => (dur.sensitive = s.get_string('transition-effect') !== 'none');
-        syncDur();
-        s.connect('changed::transition-effect', () => {
-            syncCombo();
-            syncDur();
-        });
+        const syncFx = () => {
+            const effect = s.get_string('transition-effect');
+            dur.sensitive = effect !== 'none';
+            origin.sensitive = ORIGIN_EFFECTS.includes(effect);
+            angle.sensitive = ANGLE_EFFECTS.includes(effect);
+        };
+        syncFx();
+        s.connect('changed::transition-effect', syncFx);
 
         const ind = new Adw.SwitchRow({title: 'Icona nella barra', subtitle: 'Clic sinistro: picker — destro: preferenze'});
         s.bind('show-indicator', ind, 'active', Gio.SettingsBindFlags.DEFAULT);
@@ -144,6 +148,20 @@ export default class HyprPaperPrefs extends ExtensionPreferences {
             s.set_strv('toggle-picker', v ? [v] : []);
         });
         keys.add(kb);
+    }
+
+    // Riga a scelta legata a una chiave; options: [[id, nome], ...]
+    _comboRow(s, key, title, options, subtitle = '') {
+        const row = new Adw.ComboRow({title, subtitle, model: Gtk.StringList.new(options.map(o => o[1]))});
+        const sync = () => (row.selected = Math.max(0, options.findIndex(o => o[0] === s.get_string(key))));
+        sync();
+        s.connect(`changed::${key}`, sync);
+        row.connect('notify::selected', () => {
+            const id = options[row.selected]?.[0];
+            if (id && id !== s.get_string(key))
+                s.set_string(key, id);
+        });
+        return row;
     }
 
     _colorRow(s, key, title, subtitle = null) {
