@@ -149,7 +149,7 @@ wallpaper_res_choices() {
 }
 
 if [[ ! -f "$CONF" ]] || (( RECONF )); then
-    section "Configurazione di questo PC ($(hostname))"
+    section "Configurazione di questo PC ($HOSTNAME)"
     omni=no
     ask_yes_no "Installare OmniPanel su questo PC?" n && omni=yes
     res="$(detect_wallpaper_res)"
@@ -158,7 +158,7 @@ if [[ ! -f "$CONF" ]] || (( RECONF )); then
         res="${reply:-$res}"
     fi
     cat > "$CONF" <<EOF
-# hypr-gnome — impostazioni di questo PC ($(hostname)). Non versionato.
+# hypr-gnome — impostazioni di questo PC ($HOSTNAME). Non versionato.
 # Rifai le domande con: ./install.sh --reconfigure
 
 # OmniPanel: yes / no
@@ -538,7 +538,7 @@ run() {
 }
 
 echo "${BOLD}hypr-gnome${RESET} — $REPO"
-echo "PC: $(hostname) · OmniPanel: $OMNIPANEL · system: $( ((SYSTEM)) && echo sì || echo no)"
+echo "PC: $HOSTNAME · OmniPanel: $OMNIPANEL · system: $( ((SYSTEM)) && echo sì || echo no)"
 
 for c in "${USER_COMPONENTS[@]}"; do wanted "$c" && run "$c"; done
 if (( SYSTEM )); then
