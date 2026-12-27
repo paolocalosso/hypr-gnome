@@ -73,6 +73,14 @@
       <default>30</default>
       <summary>Direzione di tendina inclinata, onda, strisce e veneziana (gradi, 0 = verso destra, 90 = verso il basso)</summary>
     </key>
+    <key name="picker-mode" type="s">
+      <choices>
+        <choice value="window"/>
+        <choice value="fullscreen"/>
+      </choices>
+      <default>'window'</default>
+      <summary>Picker nel riquadro o a tutto schermo</summary>
+    </key>
     <key name="picker-layout" type="s">
       <choices>
         <choice value="carousel"/>

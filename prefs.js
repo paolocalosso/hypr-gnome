@@ -7,7 +7,7 @@ import GLib from 'gi://GLib';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 import {
-    ANGLE_EFFECTS, EFFECTS, LAYOUTS, ORIGIN_EFFECTS, ORIGINS, PANEL_ANIMATIONS, THUMB_ANIMATIONS,
+    ANGLE_EFFECTS, EFFECTS, LAYOUTS, MODES, ORIGIN_EFFECTS, ORIGINS, PANEL_ANIMATIONS, THUMB_ANIMATIONS,
 } from './catalog.js';
 
 export default class HyprPaperPrefs extends ExtensionPreferences {
@@ -66,6 +66,7 @@ export default class HyprPaperPrefs extends ExtensionPreferences {
         const win = new Adw.PreferencesGroup({title: 'Finestra di scelta'});
         page.add(win);
 
+        win.add(this._comboRow(s, 'picker-mode', 'Visualizzazione', MODES, 'Nel picker si cambia con F'));
         win.add(this._comboRow(s, 'picker-layout', 'Stile', LAYOUTS, 'Nel picker si cambia con V'));
         win.add(this._comboRow(s, 'picker-animation', 'Apertura e chiusura', PANEL_ANIMATIONS));
         win.add(this._comboRow(s, 'thumb-animation', 'Entrata delle anteprime', THUMB_ANIMATIONS));

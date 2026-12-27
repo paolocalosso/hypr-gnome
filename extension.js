@@ -16,12 +16,14 @@ import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js
 
 import {animate, animateBuiltin, releaseMotion} from './motion.js';
 import {EFFECTS, LAYOUTS, nameOf} from './catalog.js';
-import {makeLayout} from './layouts.js';
+import {makeLayout, ROW_LAYOUTS} from './layouts.js';
 import {addShape, isShaderEffect, transitionEffect} from './shaders.js';
 
 const IMAGE_EXT = /\.(jpe?g|png|webp|bmp|gif|tiff?|avif|jxl|heic)$/i;
 const THUMB_W = 480;            // risoluzione reale delle miniature (HiDPI)
 const THUMB_H = 270;
+const BIG_W = 800;              // a tutto schermo le anteprime sono più grandi
+const BIG_H = 450;
 const ANIM_MS = 260;
 
 // Blur dietro al riquadro del picker: con la build di Blur my Shell che ha
@@ -130,7 +132,11 @@ class WallpaperBackend {
                 const path = GLib.build_filenamev([this.dir, name]);
                 const mtime = info.get_attribute_uint64('time::modified');
                 const hash = GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, `${path}:${mtime}`, -1);
-                out.push({name, path, thumb: GLib.build_filenamev([this.thumbDir, `${hash}.jpg`])});
+                out.push({
+                    name, path,
+                    thumb: GLib.build_filenamev([this.thumbDir, `${hash}.jpg`]),
+                    big: GLib.build_filenamev([this.thumbDir, `${hash}-big.jpg`]),
+                });
             }
             en.close(null);
         } catch (e) {
@@ -139,10 +145,12 @@ class WallpaperBackend {
         return out.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
     }
 
-    async makeThumbs(images) {
-        const items = images.filter(i => !exists(i.thumb)).map(i => ({src: i.path, dest: i.thumb}));
+    // key: 'thumb' (miniature) o 'big' (anteprime a tutto schermo)
+    async makeThumbs(images, key = 'thumb') {
+        const items = images.filter(i => !exists(i[key])).map(i => ({src: i.path, dest: i[key]}));
+        const [width, height] = key === 'big' ? [BIG_W, BIG_H] : [THUMB_W, THUMB_H];
         if (items.length)
-            await this._run({mode: 'thumbs', width: THUMB_W, height: THUMB_H, items});
+            await this._run({mode: 'thumbs', width, height, items});
     }
 
     _run(job) {
@@ -354,8 +362,6 @@ class Picker {
         this._hl = parseColor(settings.get_string('highlight-color'));
         this._borderW = settings.get_int('panel-border-width');
         this._borderC = parseColor(settings.get_string('panel-border-color'), [235, 219, 178, 0.10]);
-        this._tw = settings.get_int('thumb-width');
-        this._th = Math.round(this._tw * 9 / 16);
         this._images = backend.listImages();
         this._mons = sortedMonitors();
         const cur = global.display.get_current_monitor();
@@ -389,7 +395,9 @@ class Picker {
         this._root.connect('key-press-event', (_a, ev) => this._onKey(ev));
         this._root.connect('scroll-event', (_a, ev) => this._onScroll(ev));
         this._root.connect('button-press-event', (_a, ev) => {
-            if (ev.get_source() === this._root || ev.get_source() === this._bin)
+            const src = ev.get_source();
+            if (src === this._root || src === this._bin ||
+                (this._full && src === this._panel && this._outsideThumbs(ev)))
                 this.close();
             return Clutter.EVENT_PROPAGATE;
         });
@@ -403,22 +411,36 @@ class Picker {
             reactive: true,
         });
         this._root.add_child(this._bin);
+        this._buildPanel();
+    }
 
+    // Il riquadro o, a tutto schermo, un velo grande quanto il monitor, senza
+    // bordo, angoli e ombra.
+    _buildPanel() {
+        const area = this._area;
+        this._full = this._settings.get_string('picker-mode') === 'fullscreen';
+        const background = `background-color: rgba(29, 32, 33, ${(this._settings.get_int('panel-opacity') / 100).toFixed(2)}); `;
         this._panel = new St.BoxLayout({
             style_class: 'hp-panel',
             orientation: Clutter.Orientation.VERTICAL,
-            style: `border-radius: ${this._radius + 10}px; ` +
-                `background-color: rgba(29, 32, 33, ${(this._settings.get_int('panel-opacity') / 100).toFixed(2)}); ` +
-                (this._borderW > 0
-                    ? `border: ${this._borderW}px solid ${css(this._borderC)};`
-                    : 'border-width: 0px;'),
+            style: background + (this._full
+                ? 'border-radius: 0; border-width: 0; box-shadow: none; padding: 32px 0 28px 0;'
+                : `border-radius: ${this._radius + 10}px; ` +
+                    (this._borderW > 0
+                        ? `border: ${this._borderW}px solid ${css(this._borderC)};`
+                        : 'border-width: 0px;')),
             reactive: true,
         });
+        if (this._full)
+            this._panel.set_size(area.width, area.height);
         this._bin.set_child(this._panel);
         this._applyPanelBlur();
 
         // intestazione
-        const header = new St.BoxLayout({style_class: 'hp-header'});
+        const header = new St.BoxLayout({
+            style_class: 'hp-header',
+            style: this._full ? 'padding: 0 44px;' : null,
+        });
         header.add_child(new St.Label({text: 'Sfondi', style_class: 'hp-title', y_align: Clutter.ActorAlign.CENTER}));
         this._modeLabel = new St.Label({style_class: 'hp-dim', y_align: Clutter.ActorAlign.CENTER});
         header.add_child(this._modeLabel);
@@ -440,8 +462,8 @@ class Picker {
             style_class: 'hp-hint',
             x_align: Clutter.ActorAlign.CENTER,
             text: this._mons.length > 1
-                ? '←/→ scegli   ↑/↓ immagini / monitor   Invio applica   Tab / 1-9 monitor   0 tutti   R casuale   V stile   E effetto   Esc chiudi'
-                : '←/→ scegli   Invio applica   R casuale   V stile   E effetto   Esc chiudi',
+                ? `←/→ scegli   ↑/↓ immagini / monitor   Invio applica   Tab / 1-9 monitor   0 tutti   R casuale   V stile   F ${this._full ? 'riquadro' : 'tutto schermo'}   E effetto   Esc chiudi`
+                : `←/→ scegli   Invio applica   R casuale   V stile   F ${this._full ? 'riquadro' : 'tutto schermo'}   E effetto   Esc chiudi`,
         }));
 
         this._select(this._sel, false);
@@ -452,12 +474,26 @@ class Picker {
 
     // Le anteprime nella disposizione scelta (layouts.js), al posto di quelle di prima.
     _buildThumbs() {
-        const layout = this._layout = makeLayout(this._settings.get_string('picker-layout'), {
+        const name = this._settings.get_string('picker-layout');
+        const {width, height} = this._area;
+        const rows = ROW_LAYOUTS.includes(name);
+        this._tw = this._settings.get_int('thumb-width');
+        // il resto: intestazione, mappa dei monitor, nome, suggerimenti
+        let maxH = height * 0.9 - 340;
+        if (this._full) {
+            maxH = height - 340;
+            // più grandi, ma le disposizioni a una riga devono starci in altezza
+            this._tw = rows
+                ? Math.round(this._tw * 1.2)
+                : Math.round(Math.max(120, Math.min(this._tw * 1.8, width * 0.42, maxH / 1.45 * 16 / 9)));
+        }
+        this._th = Math.round(this._tw * 9 / 16);
+        const layout = this._layout = makeLayout(name, {
             tw: this._tw, th: this._th, radius: this._radius,
             n: this._images.length,
-            maxW: Math.round(this._area.width * 0.86),
-            // il resto del riquadro: intestazione, mappa dei monitor, nome, suggerimenti
-            maxH: Math.max(this._th, this._area.height * 0.9 - 340),
+            maxW: this._full && !rows ? width : Math.round(width * (this._full ? 0.94 : 0.86)),
+            maxH: Math.max(this._th, maxH),
+            full: this._full,
         });
         const old = this._viewport;
         this._viewport = new St.Widget({
@@ -466,6 +502,8 @@ class Picker {
             height: layout.height,
             clip_to_allocation: true,
             x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+            y_expand: this._full,
         });
         if (layout.perspective)
             this._viewport.set_child_transform(this._perspective(layout));
@@ -582,6 +620,26 @@ class Picker {
         this._buildThumbs();
         this._select(this._sel, false);
         this._animateThumbs();
+    }
+
+    // Riquadro ↔ tutto schermo, senza chiudere il picker
+    _toggleMode() {
+        this._openAnim?.stop();
+        this._openAnim = null;
+        this._settings.set_string('picker-mode', this._full ? 'window' : 'fullscreen');
+        this._panel.destroy();
+        this._viewport = null;
+        this._buildPanel();
+        this._openPanel();
+        this._loadThumbs();
+    }
+
+    // A tutto schermo il riquadro copre tutto: si chiude cliccando sopra o
+    // sotto le anteprime, non negli spazi tra l'una e l'altra.
+    _outsideThumbs(ev) {
+        const [, y] = ev.get_coords();
+        const [, top] = this._viewport.get_transformed_position();
+        return y < top || y > top + this._viewport.height;
     }
 
     // Una riga su o giù nelle disposizioni a righe; false se non ce n'è un'altra.
@@ -786,7 +844,7 @@ class Picker {
         let st = b.hpShape ? 'border-width: 0; border-radius: 0;' : `border-radius: ${this._radius}px;`;
         if (img.ready) {
             b.remove_style_class_name('hp-thumb-loading');
-            st = `background-image: url("${uriOf(img.thumb)}"); ${st}`;
+            st = `background-image: url("${uriOf(img.shown)}"); ${st}`;
         }
         if (b.hpShape) {
             const [r, g, bl, a] = this._hl;
@@ -803,7 +861,9 @@ class Picker {
     async _loadThumbs() {
         const paint = () => {
             this._images.forEach((img, i) => {
-                img.ready = exists(img.thumb);
+                // finché la versione grande non c'è si mostra la miniatura
+                img.shown = this._full && exists(img.big) ? img.big : img.thumb;
+                img.ready = exists(img.shown);
                 this._paintThumb(i);
             });
             this._refreshMonitors();
@@ -811,6 +871,10 @@ class Picker {
         paint();
         try {
             await this._backend.makeThumbs(this._images);
+            if (this._full && !this._closing) {
+                paint();
+                await this._backend.makeThumbs(this._images, 'big');
+            }
         } catch (e) {
             console.warn(`[hypr-paper] miniature: ${e.message}`);
         }
@@ -883,6 +947,9 @@ class Picker {
         case Clutter.KEY_v: case Clutter.KEY_V:
             this._cycleLayout(shift ? -1 : 1);
             return Clutter.EVENT_STOP;
+        case Clutter.KEY_f: case Clutter.KEY_F:
+            this._toggleMode();
+            return Clutter.EVENT_STOP;
         case Clutter.KEY_e: case Clutter.KEY_E:
             this._cycle('transition-effect', EFFECTS, shift ? -1 : 1);
             return Clutter.EVENT_STOP;
@@ -918,6 +985,10 @@ class Picker {
         this._grab = Main.pushModal(this._root, {actionMode: Shell.ActionMode.SYSTEM_MODAL});
         this._root.grab_key_focus();
         this._root.ease({opacity: 255, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        this._openPanel();
+    }
+
+    _openPanel() {
         this._animateThumbs();
         this._openAnim = this._animatePanel('open');
         if (this._openAnim)

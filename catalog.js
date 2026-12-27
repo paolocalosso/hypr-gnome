@@ -40,6 +40,12 @@ export const ORIGINS = [
     ['bottom-right', 'In basso a destra'],
 ];
 
+// Dove stanno le anteprime
+export const MODES = [
+    ['window', 'Nel riquadro'],
+    ['fullscreen', 'A tutto schermo'],
+];
+
 // Disposizione delle anteprime nel picker
 export const LAYOUTS = [
     ['carousel', 'Carosello'],

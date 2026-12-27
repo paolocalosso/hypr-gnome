@@ -11,8 +11,8 @@
 
 const GAP = 22;
 
-function carousel({tw, th, n, maxW}) {
-    const width = Math.min(maxW, (tw + GAP) * 7);
+function carousel({tw, th, n, maxW, full}) {
+    const width = full ? maxW : Math.min(maxW, (tw + GAP) * 7);
     return {
         width, height: Math.round(th * 1.3), itemH: th,
         place: (i, sel) => ({
@@ -27,13 +27,13 @@ function carousel({tw, th, n, maxW}) {
 }
 
 // Parallelogrammi stretti; quello selezionato si allarga (come skwd-wall)
-function slices({tw, th, n, maxW, radius}) {
+function slices({tw, th, n, maxW, radius, full}) {
     const itemH = Math.round(th * 1.35);
     const skew = Math.round(itemH * 0.22);
     const narrow = Math.round(tw * 0.34) + skew;
     const wide = Math.round(tw * 1.3) + skew;
     const step = narrow - skew + 8;         // le fette si incastrano
-    const width = Math.min(maxW, wide + step * 12);
+    const width = full ? maxW : Math.min(maxW, wide + step * 12);
     return {
         width, height: itemH + 12, itemH,
         shape: 'slice', skew, radius: Math.min(radius, Math.round(tw * 0.12)),
@@ -49,10 +49,10 @@ function slices({tw, th, n, maxW, radius}) {
     };
 }
 
-function coverflow({tw, th, n, maxW}) {
+function coverflow({tw, th, n, maxW, full}) {
     const step = Math.round(tw * 0.36);
     const first = Math.round(tw * 0.74);
-    const width = Math.min(maxW, Math.round(tw * 5.2));
+    const width = full ? maxW : Math.min(maxW, Math.round(tw * 5.2));
     return {
         width, height: Math.round(th * 1.4), itemH: th,
         perspective: tw * 2.6,
@@ -80,13 +80,13 @@ function scrollRows(row, pitch, rows, visible) {
     return -first * pitch;
 }
 
-function grid({tw, th, n, maxW, maxH}) {
+function grid({tw, th, n, maxW, maxH, full}) {
     const w = Math.round(tw * 0.72), h = Math.round(th * 0.72);
     const px = w + 16, py = h + 16;
-    const pad = 12;                         // spazio per l'ingrandimento
-    const cols = Math.max(1, Math.min(6, Math.max(1, n), Math.floor((maxW - 2 * pad) / px)));
+    const pad = 8;                          // spazio per l'ingrandimento
+    const cols = Math.max(1, Math.min(full ? 10 : 6, Math.max(1, n), Math.floor((maxW - 2 * pad) / px)));
     const rows = Math.max(1, Math.ceil(n / cols));
-    const visible = fitRows(maxH - 2 * pad, py, rows, 4);
+    const visible = fitRows(maxH - 2 * pad, py, rows, full ? 8 : 4);
     const height = visible * py + 2 * pad;
     return {
         width: cols * px + 2 * pad, height, itemH: h, cols,
@@ -101,14 +101,14 @@ function grid({tw, th, n, maxW, maxH}) {
     };
 }
 
-function hexagon({tw, n, maxW, maxH, radius}) {
+function hexagon({tw, n, maxW, maxH, radius, full}) {
     const w = Math.round(tw * 0.62), h = Math.round(w * 1.1547);
     const px = w + 6, py = Math.round(h * 0.75) + 5;
     const pad = 14;
-    const cols = Math.max(1, Math.min(8, Math.max(1, n), Math.floor((maxW - 2 * pad - px / 2) / px)));
+    const cols = Math.max(1, Math.min(full ? 12 : 8, Math.max(1, n), Math.floor((maxW - 2 * pad - px / 2) / px)));
     const rows = Math.max(1, Math.ceil(n / cols));
     const extra = h - py;                   // l'ultima riga sporge sotto
-    const visible = fitRows(maxH - extra - 2 * pad, py, rows, 4);
+    const visible = fitRows(maxH - extra - 2 * pad, py, rows, full ? 8 : 4);
     const height = visible * py + extra + 2 * pad;
     return {
         width: Math.round(cols * px + (rows > 1 ? px / 2 : 0) + 2 * pad), height, itemH: h, cols,
@@ -129,7 +129,10 @@ function hexagon({tw, n, maxW, maxH, radius}) {
 
 const BUILDERS = {carousel, slices, coverflow, grid, hexagon};
 
-/** opts: {tw, th, n, maxW, maxH, radius} */
+/** Disposizioni a più righe */
+export const ROW_LAYOUTS = ['grid', 'hexagon'];
+
+/** opts: {tw, th, n, maxW, maxH, radius, full}   (full: a tutto schermo, usa tutta la larghezza) */
 export function makeLayout(name, opts) {
     return (BUILDERS[name] ?? carousel)(opts);
 }
