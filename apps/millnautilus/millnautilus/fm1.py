@@ -29,6 +29,45 @@ FM1_XML = """
 </node>
 """
 
+def _report_name_owner(connection, name: str):
+    """Stampa quale processo possiede `name`, per capire chi ci precede."""
+    def on_pid(conn, result):
+        try:
+            pid = conn.call_finish(result).unpack()[0]
+        except GLib.Error:
+            return
+        try:
+            with open(f"/proc/{pid}/comm", encoding="utf-8") as fh:
+                program = fh.read().strip()
+        except OSError:
+            program = "processo sconosciuto"
+        print(f"  posseduto da {program} (pid {pid}); per cederlo a "
+              f"Millnautilus chiudilo, es. `{program} -q`", file=sys.stderr)
+
+    def on_owner(conn, result):
+        try:
+            owner = conn.call_finish(result).unpack()[0]
+        except GLib.Error:
+            return
+        conn.call("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                  "org.freedesktop.DBus", "GetConnectionUnixProcessID",
+                  GLib.Variant("(s)", (owner,)), GLib.VariantType("(u)"),
+                  Gio.DBusCallFlags.NONE, -1, None, on_pid)
+
+    connection.call("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                    "org.freedesktop.DBus", "GetNameOwner",
+                    GLib.Variant("(s)", (name,)), GLib.VariantType("(s)"),
+                    Gio.DBusCallFlags.NONE, -1, None, on_owner)
+
+
+def _is_directory(gfile: Gio.File) -> bool:
+    try:
+        return gfile.query_file_type(
+            Gio.FileQueryInfoFlags.NONE, None) == Gio.FileType.DIRECTORY
+    except GLib.Error:
+        return False
+
+
 FM1_NAME = "org.freedesktop.FileManager1"
 FM1_PATH = "/org/freedesktop/FileManager1"
 
@@ -73,8 +112,14 @@ class FileManager1:
 
     @staticmethod
     def _on_name_lost(connection, name):
-        print(f"FileManager1: nome '{name}' non disponibile "
-              "(un altro file manager lo possiede?)", file=sys.stderr)
+        """Il nome è di un altro processo: si prova a dire quale.
+
+        Finché un altro file manager possiede org.freedesktop.FileManager1,
+        "Mostra nella cartella" dei browser parla con lui: Millnautilus riceve
+        al più l'apertura della cartella, senza sapere quale file evidenziare.
+        """
+        print(f"FileManager1: nome '{name}' non disponibile", file=sys.stderr)
+        _report_name_owner(connection, name)
 
     # ------------------------------------------------------------ chiamate
     def _on_method_call(self, connection, sender, path, iface, method,
@@ -83,6 +128,7 @@ class FileManager1:
             args = params.unpack()
             uris = list(args[0]) if args else []
             startup_id = args[1] if len(args) > 1 else ""
+            print(f"FileManager1.{method}: {uris}", file=sys.stderr)
             if method == "ShowFolders":
                 self._show(uris, startup_id, reveal=False, info=False)
             elif method == "ShowItems":
@@ -110,7 +156,10 @@ class FileManager1:
             if win is None:
                 return False
             gfile = Gio.File.new_for_uri(uris[0])
-            if reveal:
+            # Si decide in base a cosa è l'URI, non al metodo chiamato: certe
+            # applicazioni usano ShowFolders passando però il file, e in quel
+            # caso ci si aspetta comunque di vederlo selezionato.
+            if reveal or not _is_directory(gfile):
                 win.reveal(gfile, info=info)
             else:
                 win.navigate_to(gfile)
