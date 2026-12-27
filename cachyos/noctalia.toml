@@ -1,0 +1,154 @@
+# hypr-gnome per Noctalia (la shell di CachyOS Hyprland).
+# Installato da hypr-gnome/cachyos/install.sh in ~/.config/noctalia/hypr-gnome.toml:
+# si somma a config.toml, che resta di CachyOS. Vince ciò che cambi dalle
+# Impostazioni di Noctalia (~/.local/state/noctalia/settings.toml).
+
+# ── Barra: le tre isole di Trilands ─────────────────────────────────────────
+[bar.default]
+position = "top"
+thickness = 42
+scale = 1.0
+margin_edge = 0
+margin_ends = 0
+padding = 6
+background_opacity = 0.0
+border_width = 0.0
+shadow = false
+concave_edge_corners = false
+capsule = false
+capsule_thickness = 0.8
+widget_spacing = 8
+start = ["group:sinistra"]
+center = ["group:centro"]
+end = ["group:destra"]
+
+[[bar.default.capsule_group]]
+id = "sinistra"
+members = ["launcher", "workspaces", "active_window"]
+fill = "surface"
+opacity = 0.6
+border = "primary"
+border_width = 2
+padding = 12
+radius = 30
+
+[[bar.default.capsule_group]]
+id = "centro"
+members = ["clock", "timer", "media", "testi"]
+fill = "surface"
+opacity = 0.6
+border = "primary"
+border_width = 2
+padding = 14
+radius = 30
+
+[[bar.default.capsule_group]]
+id = "destra"
+members = ["tray", "clipboard", "notifications", "network", "bluetooth", "volume", "brightness", "battery", "control-center", "session"]
+fill = "surface"
+opacity = 0.6
+border = "primary"
+border_width = 2
+padding = 12
+radius = 30
+
+[bar.default.dead_zone]
+click_through = true
+
+[widget.launcher]
+color = "primary"
+
+[widget.workspaces]
+capsule = false
+anchor = false
+show_labels = true
+pill_scale = 0.9
+active_pill_size = 1.8
+occupied_color = "on_surface_variant"
+empty_color = "outline_variant"
+
+[widget.active_window]
+max_length = 160
+
+[widget.clock]
+anchor = false
+color = "on_surface"
+format = "{:%a %d %b  %H:%M}"
+
+[widget.timer]
+type = "noctalia/timer:bar"
+
+[widget.media]
+max_length = 150
+hide_when_no_media = true
+
+[widget.testi]
+type = "noctalia/lyrics:bar"
+auto_size = true
+max_width = 240
+hide_when_no_media = true
+hide_when_idle = true
+hide_when_no_lyrics = true
+hide_when_loading = true
+
+[widget.tray]
+capsule = false
+
+[widget.network]
+color = "on_surface"
+show_label = false
+
+[widget.notifications]
+color = "on_surface"
+
+[widget.volume]
+color = "on_surface"
+
+[widget.session]
+color = "error"
+
+# ── Pannelli ────────────────────────────────────────────────────────────────
+[shell]
+corner_radius_scale = 1.4
+
+[shell.panel]
+transparency_mode = "soft"
+borders = true
+border_color = "primary"
+border_width = 2.0
+control_center_placement = "floating"
+control_center_position = "top_right"
+wallpaper_placement = "floating"
+
+# ── Colori ──────────────────────────────────────────────────────────────────
+# La tavolozza è vince_mag-dark-gruvbox; accento.py ne riscrive l'accento.
+[theme]
+mode = "dark"
+source = "custom"
+custom_palette = "hypr-gnome"
+
+[theme.templates]
+builtin_ids = ["btop", "gtk3", "gtk4", "kcolorscheme", "kitty", "qt", "alacritty", "hyprland"]
+
+[theme.templates.user.hypr_gnome_gtk3]
+input_path = "~/.local/share/hypr-gnome/tema/hypr-accent.css"
+output_path = "~/.local/share/hypr-gnome/gtk/gtk-3.0/hypr-accent.css"
+
+[theme.templates.user.hypr_gnome_gtk4]
+input_path = "~/.local/share/hypr-gnome/tema/hypr-accent.css"
+output_path = "~/.local/share/hypr-gnome/gtk/gtk-4.0/hypr-accent.css"
+
+[wallpaper]
+directory = "~/.local/share/hypr-gnome/sfondi"
+
+[hooks]
+started = "~/.local/share/hypr-gnome/accento.py"
+wallpaper_changed = "~/.local/share/hypr-gnome/accento.py"
+
+# ── Isle: timer e testi, dai plugin ufficiali di Noctalia ────────────────────
+[plugins]
+enabled = ["noctalia/timer", "noctalia/lyrics"]
+
+# Un pannello attaccato prende la trasparenza della barra, che qui è totale.
+[plugin_settings."noctalia/timer"]
+panel_placement = "floating"

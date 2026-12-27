@@ -1,0 +1,5 @@
+/* GTK chiede il blur dietro una finestra trasparente solo dove c'è un
+   backdrop-filter; com'è fatto lo decide Hyprland. */
+window {
+  backdrop-filter: blur(20px);
+}

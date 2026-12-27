@@ -1,0 +1,2 @@
+/* Scritto da Noctalia: colore d'accento dello sfondo. */
+@define-color hypr_accent {{colors.primary.default.hex}};
