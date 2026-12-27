@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "hypr-gnome.isole",
+  "name": "Isole (Trilands)",
+  "version": "1.0.0",
+  "author": "hypr-gnome",
+  "description": "Disegna tre isole dietro le sezioni della barra di Omarchy",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Widget.qml" },
+  "barWidget": {
+    "displayName": "Isole (Trilands)",
+    "description": "Tre isole dietro le sezioni della barra",
+    "category": "Layout",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

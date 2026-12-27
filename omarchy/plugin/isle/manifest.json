@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "hypr-gnome.isle",
+  "name": "Isle: timer e testi",
+  "version": "1.0.0",
+  "author": "hypr-gnome",
+  "description": "Timer lavoro/pausa e testo della canzone in riproduzione",
+  "kinds": ["service", "bar-widget"],
+  "keepLoaded": true,
+  "entryPoints": { "service": "Service.qml", "barWidget": "Widget.qml" },
+  "barWidget": {
+    "displayName": "Isle: timer e testi",
+    "description": "Timer lavoro/pausa e testo della canzone",
+    "category": "Time",
+    "allowMultiple": false,
+    "defaultSection": "centerEnd",
+    "defaults": { "focusMinutes": 25, "breakMinutes": 5, "lyrics": true },
+    "schema": [
+      { "key": "focusMinutes", "type": "number", "label": "Minuti di lavoro" },
+      { "key": "breakMinutes", "type": "number", "label": "Minuti di pausa" },
+      { "key": "lyrics", "type": "boolean", "label": "Cerca i testi su lrclib.net" }
+    ]
+  }
+}

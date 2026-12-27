@@ -1,0 +1,5 @@
+background       = "#1b1d1c"
+background-alpha = 0.78
+text             = "#e3e2be"
+border           = "hyprland.active-border"
+border-alpha     = 1.0

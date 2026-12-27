@@ -1,0 +1,35 @@
+# vince_mag-dark-gruvbox per Omarchy.
+mode = "dark"
+
+# Con lo sfondo cambia: lo riscrive accento.py nella copia installata.
+accent = "#83a598"
+# Avvio e login restano così, senza riscritture di sistema a ogni sfondo.
+splash_accent = "#83a598"
+selection = "#474e48"
+muted = "#7c7b66"
+
+background = "#1b1d1c"
+dark_background = "#191916"
+darker_background = "#121312"
+lighter_background = "#272926"
+
+foreground = "#e3e2be"
+dark_foreground = "#b8b194"
+light_foreground = "#e7e9ce"
+bright_foreground = "#fbf1c7"
+
+red = "#fb4934"
+yellow = "#fabd2f"
+orange = "#fe8019"
+green = "#b8bb26"
+cyan = "#8ec07c"
+blue = "#83a598"
+magenta = "#d3869b"
+brown = "#d65d0e"
+
+bright_red = "#f77466"
+bright_yellow = "#fbd471"
+bright_green = "#cdd04f"
+bright_cyan = "#a9d49a"
+bright_blue = "#a3c1b6"
+bright_magenta = "#e2a6b8"
